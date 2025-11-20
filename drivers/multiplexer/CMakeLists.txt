@@ -1,0 +1,1 @@
+add_subdirectory_ifdef(CONFIG_CD74HC4067 cd74hc4067)

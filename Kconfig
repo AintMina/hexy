@@ -1,0 +1,8 @@
+source "Kconfig.zephyr"
+
+menu "Servo2350 Application Configuration"
+
+rsource "drivers/Kconfig"
+
+endmenu
+

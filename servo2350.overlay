@@ -1,0 +1,26 @@
+/ {
+	mux0: mux0 {
+		compatible = "cd74hc4067";
+		status = "okay";
+		sel-gpios = <&gpio0_hi 2 GPIO_ACTIVE_HIGH>,
+					<&gpio0_hi 3 GPIO_ACTIVE_HIGH>,
+					<&gpio0_hi 6 GPIO_ACTIVE_HIGH>,
+					<&gpio0_hi 7 GPIO_ACTIVE_HIGH>;
+	};
+
+	mux_common_leds: mux_common_leds {
+		compatible = "gpio-leds";
+		status = "okay";
+
+		mux_common: mux_common {
+			gpios = <&gpio0_hi 8 GPIO_ACTIVE_HIGH>;
+			label = "MUX_COMMON";
+		};
+	};
+
+	aliases {
+		mux0 = &mux0;
+		mux-common = &mux_common;
+	};
+};
+
