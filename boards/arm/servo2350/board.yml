@@ -1,0 +1,6 @@
+board:
+  name: servo2350
+  full_name: Servo2350
+  vendor: arm
+  socs:
+  - name: rp2350b

@@ -1,0 +1,279 @@
+/*
+ * Copyright (c) 2024 TOKITA Hiroshi
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#include <freq.h>
+
+#include <zephyr/dt-bindings/i2c/i2c.h>
+#include <zephyr/dt-bindings/pwm/pwm.h>
+#include <zephyr/dt-bindings/input/input-event-codes.h>
+
+#include "servo2350-pinctrl.dtsi"
+
+/ {
+	chosen {
+		zephyr,sram = &sram0;
+		zephyr,flash = &flash0;
+		zephyr,console = &uart0;
+		zephyr,shell-uart = &uart0;
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		led0: led_0 {
+			gpios = <&gpio0 24 GPIO_ACTIVE_HIGH>;
+			label = "LED0";
+		};
+		led1: led_1 {
+			gpios = <&gpio0 25 GPIO_ACTIVE_HIGH>;
+			label = "LED1";
+		};
+	};
+
+	pwm_servos {
+        compatible = "pwm-leds";
+        
+        servo1: servo_1 {
+            pwms = <&pwm 0 PWM_USEC(20000) PWM_POLARITY_NORMAL>;
+            label = "SERVO_1";
+        };
+        servo2: servo_2 {
+            pwms = <&pwm 1 PWM_USEC(20000) PWM_POLARITY_NORMAL>;
+            label = "SERVO_2";
+        };
+        servo3: servo_3 {
+            pwms = <&pwm 2 PWM_USEC(20000) PWM_POLARITY_NORMAL>;
+            label = "SERVO_3";
+        };
+        servo4: servo_4 {
+            pwms = <&pwm 3 PWM_USEC(20000) PWM_POLARITY_NORMAL>;
+            label = "SERVO_4";
+        };
+        servo5: servo_5 {
+            pwms = <&pwm 4 PWM_USEC(20000) PWM_POLARITY_NORMAL>;
+            label = "SERVO_5";
+        };
+        servo6: servo_6 {
+            pwms = <&pwm 5 PWM_USEC(20000) PWM_POLARITY_NORMAL>;
+            label = "SERVO_6";
+        };
+        servo7: servo_7 {
+            pwms = <&pwm 6 PWM_USEC(20000) PWM_POLARITY_NORMAL>;
+            label = "SERVO_7";
+        };
+        servo8: servo_8 {
+            pwms = <&pwm 7 PWM_USEC(20000) PWM_POLARITY_NORMAL>;
+            label = "SERVO_8";
+        };
+        servo9: servo_9 {
+            pwms = <&pwm 8 PWM_USEC(20000) PWM_POLARITY_NORMAL>;
+            label = "SERVO_9";
+        };
+        servo10: servo_10 {
+            pwms = <&pwm 9 PWM_USEC(20000) PWM_POLARITY_NORMAL>;
+            label = "SERVO_10";
+        };
+        servo11: servo_11 {
+            pwms = <&pwm 10 PWM_USEC(20000) PWM_POLARITY_NORMAL>;
+            label = "SERVO_11";
+        };
+        servo12: servo_12 {
+            pwms = <&pwm 11 PWM_USEC(20000) PWM_POLARITY_NORMAL>;
+            label = "SERVO_12";
+        };
+        servo13: servo_13 {
+            pwms = <&pwm 12 PWM_USEC(20000) PWM_POLARITY_NORMAL>;
+            label = "SERVO_13";
+        };
+        servo14: servo_14 {
+            pwms = <&pwm 13 PWM_USEC(20000) PWM_POLARITY_NORMAL>;
+            label = "SERVO_14";
+        };
+        servo15: servo_15 {
+            pwms = <&pwm 14 PWM_USEC(20000) PWM_POLARITY_NORMAL>;
+            label = "SERVO_15";
+        };
+        servo16: servo_16 {
+            pwms = <&pwm 15 PWM_USEC(20000) PWM_POLARITY_NORMAL>;
+            label = "SERVO_16";
+        };
+        servo17: servo_17 {
+            pwms = <&pwm 16 PWM_USEC(20000) PWM_POLARITY_NORMAL>;
+            label = "SERVO_17";
+        };
+        servo18: servo_18 {
+            pwms = <&pwm 17 PWM_USEC(20000) PWM_POLARITY_NORMAL>;
+            label = "SERVO_18";
+        };
+    };
+
+
+	aliases {
+		watchdog0 = &wdt0;
+		led0 = &led0;
+		led1 = &led1;
+        imu = &icm45686;
+		servo1 = &servo1;
+		servo2 = &servo2;
+		servo3 = &servo3;
+		servo4 = &servo4;
+		servo5 = &servo5;
+		servo6 = &servo6;
+		servo7 = &servo7;
+		servo8 = &servo8;
+		servo9 = &servo9;
+		servo10 = &servo10;
+		servo11 = &servo11;
+		servo12 = &servo12;
+		servo13 = &servo13;
+		servo14 = &servo14;
+		servo15 = &servo15;
+		servo16 = &servo16;
+		servo17 = &servo17;
+		servo18 = &servo18;
+	};
+
+	pico_header: connector {
+		compatible = "raspberrypi,pico-header";
+		#gpio-cells = <2>;
+		gpio-map-mask = <0xffffffff 0xffffffc0>;
+		gpio-map-pass-thru = <0 0x3f>;
+		gpio-map = <0 0 &gpio0 0 0>,	/* GP0 */
+			   <1 0 &gpio0 1 0>,	/* GP1 */
+			   <2 0 &gpio0 2 0>,	/* GP2 */
+			   <3 0 &gpio0 3 0>,	/* GP3 */
+			   <4 0 &gpio0 4 0>,	/* GP4 */
+			   <5 0 &gpio0 5 0>,	/* GP5 */
+			   <6 0 &gpio0 6 0>,	/* GP6 */
+			   <7 0 &gpio0 7 0>,	/* GP7 */
+			   <8 0 &gpio0 8 0>,	/* GP8 */
+			   <9 0 &gpio0 9 0>,	/* GP9 */
+			   <10 0 &gpio0 10 0>,	/* GP10 */
+			   <11 0 &gpio0 11 0>,	/* GP11 */
+			   <12 0 &gpio0 12 0>,	/* GP12 */
+			   <13 0 &gpio0 13 0>,	/* GP13 */
+			   <14 0 &gpio0 14 0>,	/* GP14 */
+			   <15 0 &gpio0 15 0>,	/* GP15 */
+			   <16 0 &gpio0 16 0>,	/* GP16 */
+			   <17 0 &gpio0 17 0>,	/* GP17 */
+			   <18 0 &gpio0 18 0>,	/* GP18 */
+			   <19 0 &gpio0 19 0>,	/* GP19 */
+			   <20 0 &gpio0 20 0>,	/* GP20 */
+			   <21 0 &gpio0 21 0>,	/* GP21 */
+			   <22 0 &gpio0 22 0>,	/* GP22 */
+			   <26 0 &gpio0 26 0>,	/* GP26 */
+			   <27 0 &gpio0 27 0>,	/* GP27 */
+			   <28 0 &gpio0 28 0>;	/* GP28 */
+	};
+};
+
+&flash0 {
+	reg = <0x10000000 DT_SIZE_M(16)>;
+};
+
+&uart0 {
+	current-speed = <115200>;
+	status = "okay";
+	pinctrl-0 = <&uart0_default>;
+	pinctrl-names = "default";
+};
+
+gpio0_lo: &gpio0 {
+	status = "okay";
+};
+
+&gpio0_hi {
+	status = "okay";
+
+};
+
+&spi0 {
+	clock-frequency = <DT_FREQ_M(8)>;
+	pinctrl-0 = <&spi0_default>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+&i2c0 {
+	pinctrl-0 = <&i2c0_default>;
+	pinctrl-names = "default";
+	status = "okay";
+    clock-frequency = <I2C_BITRATE_FAST>;
+    
+    icm45686: icm45686@68 {
+        compatible = "invensense,icm42688";
+        reg = <0x68>;
+        
+        int1-gpios = <&gpio0 12 GPIO_ACTIVE_HIGH>;
+        int2-gpios = <&gpio0 13 GPIO_ACTIVE_HIGH>;
+        
+		accel-pwr-mode = <3>;
+		accel-ord = <9>;
+        accel-fs = <16>;
+		accel-lpf = <0>;
+
+		gyro-pwr-mode = <0>; /* turn off */
+		gyro-ord = <9>;
+        gyro-fs = <2000>;
+    };
+};
+
+adc0: &adc {
+	pinctrl-0 = <&adc_default>;
+	pinctrl-names = "default";
+	status = "okay";
+    #address-cells = <1>;
+    #size-cells = <0>;
+
+	adc1: channel@0 {
+		reg = <0>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,resolution = <12>;
+	};
+
+	adc2: channel@1 {
+		reg = <1>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,resolution = <12>;
+	};
+
+	adc3: channel@2 {
+		reg = <2>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,resolution = <12>;
+	};
+};
+
+&pwm {
+    status = "okay";
+	pinctrl-0 = <&pwm_servo>;
+	pinctrl-names = "servo";
+	divider-int-0 = <64>;
+};
+
+&timer0 {
+	status = "okay";
+};
+
+zephyr_udc0: &usbd {
+	status = "okay";
+};
+
+pico_spi: &spi0 {};
+
+pico_i2c0: &i2c0 {};
+
+pico_i2c1: &i2c1 {};
+
+pico_serial: &uart0 {};
+
+zephyr_i2c: &i2c0 {};
