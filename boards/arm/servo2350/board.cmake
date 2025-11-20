@@ -1,4 +1,3 @@
-# SPDX-License-Identifier: Apache-2.0
 
 board_runner_args(openocd --cmd-pre-init "source [find interface/cmsis-dap.cfg]")
 if(CONFIG_ARM)
