@@ -1,0 +1,103 @@
+#include "zbus_message.h"
+
+/* ZBUS channel definitions */
+/* Note: leds_listener is defined in led.c and added at runtime */
+ZBUS_CHAN_DEFINE(
+	leds_chan,                                    /* Channel name */
+	struct leds_message,                          /* Message type */
+	NULL,                                         /* Validator */
+	NULL,                                         /* User data */
+	ZBUS_OBSERVERS_EMPTY,                         /* Observers - added at runtime */
+	ZBUS_MSG_INIT(.led_id = 0, .led_value = false)  /* Initial message */
+);
+
+ZBUS_CHAN_DEFINE(
+	set_mode_chan,
+	struct set_mode_message,
+	NULL,
+	NULL,
+	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
+	ZBUS_MSG_INIT(0)
+);
+
+ZBUS_CHAN_DEFINE(
+	enable_leg_chan,
+	struct enable_leg_message,
+	NULL,
+	NULL,
+	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
+	ZBUS_MSG_INIT(0, false)
+);
+
+ZBUS_CHAN_DEFINE(
+	set_leg_servo_offsets_chan,
+	struct set_leg_servo_offsets_message,
+	NULL,
+	NULL,
+	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
+	ZBUS_MSG_INIT(.leg_num = 0, .offsets = {0.0f, 0.0f, 0.0f})
+);
+
+ZBUS_CHAN_DEFINE(
+	save_servo_settings_chan,
+	struct save_servo_settings_message,
+	NULL,
+	NULL,
+	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
+	ZBUS_MSG_INIT(.dummy = 0)
+);
+
+ZBUS_CHAN_DEFINE(
+	voltage_request_chan,
+	struct voltage_request_message,
+	NULL,
+	NULL,
+	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
+	ZBUS_MSG_INIT(.dummy = 0)
+);
+
+ZBUS_CHAN_DEFINE(
+	voltage_response_chan,
+	struct voltage_response_message,
+	NULL,
+	NULL,
+	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
+	ZBUS_MSG_INIT(0.0f)
+);
+
+ZBUS_CHAN_DEFINE(
+	current_request_chan,
+	struct current_request_message,
+	NULL,
+	NULL,
+	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
+	ZBUS_MSG_INIT(.dummy = 0)
+);
+
+ZBUS_CHAN_DEFINE(
+	current_response_chan,
+	struct current_response_message,
+	NULL,
+	NULL,
+	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
+	ZBUS_MSG_INIT(0.0f)
+);
+
+ZBUS_CHAN_DEFINE(
+	get_leg_servo_settings_request_chan,
+	struct get_leg_servo_settings_request_message,
+	NULL,
+	NULL,
+	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
+	ZBUS_MSG_INIT(0)
+);
+
+ZBUS_CHAN_DEFINE(
+	get_leg_servo_settings_response_chan,
+	struct get_leg_servo_settings_response_message,
+	NULL,
+	NULL,
+	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
+	ZBUS_MSG_INIT(.leg_num = 0, .offsets = {0.0f, 0.0f, 0.0f})
+);
+

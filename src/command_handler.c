@@ -1,9 +1,12 @@
 #include "command_handler.h"
 #include "command_message.h"
 #include "usb.h"
+#include "zbus_message.h"
 
 #include <errno.h>
+#include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
+#include <zephyr/zbus/zbus.h>
 #include <string.h>
 
 LOG_MODULE_REGISTER(command_handler, LOG_LEVEL_INF);
@@ -117,6 +120,63 @@ int command_handler_process(struct command_message_t *msg) {
 			break;
 		}
 
+		case LEDS: {
+			if (msg->length >= 1) {
+				/* Support both formats:
+				 * - Format 1 (bitmask): length=1, data[0] = bitmask (bit 0 = LED0, bit 1 = LED1)
+				 * - Format 2 (individual): length=2, data[0] = LED ID, data[1] = value
+				 */
+				if (msg->length >= 2) {
+					/* Format 2: Individual LED control */
+					uint8_t led_id = msg->data[0];
+					bool led_value = msg->data[1] != 0;
+					
+					struct leds_message leds_msg = {
+						.led_id = led_id,
+						.led_value = led_value
+					};
+					
+					int ret = zbus_chan_pub(&leds_chan, &leds_msg, K_NO_WAIT);
+					if (ret != 0) {
+						LOG_ERR("Failed to publish LEDS message: %d", ret);
+						return ret;
+					}
+					LOG_INF("LEDS command received: LED%d=%s", led_id, led_value ? "ON" : "OFF");
+				} else {
+					/* Format 1: Bitmask - publish separate messages for each LED */
+					uint8_t bitmask = msg->data[0];
+					
+					/* Publish LED0 if bit 0 is set or cleared */
+					struct leds_message leds_msg_0 = {
+						.led_id = 0,
+						.led_value = (bitmask & 0x01) != 0
+					};
+					int ret = zbus_chan_pub(&leds_chan, &leds_msg_0, K_NO_WAIT);
+					if (ret != 0) {
+						LOG_ERR("Failed to publish LED0 message: %d", ret);
+					}
+					
+					/* Publish LED1 if bit 1 is set or cleared */
+					struct leds_message leds_msg_1 = {
+						.led_id = 1,
+						.led_value = (bitmask & 0x02) != 0
+					};
+					ret = zbus_chan_pub(&leds_chan, &leds_msg_1, K_NO_WAIT);
+					if (ret != 0) {
+						LOG_ERR("Failed to publish LED1 message: %d", ret);
+						return ret;
+					}
+					
+					LOG_INF("LEDS command received (bitmask): LED0=%s, LED1=%s (value=0x%02X)",
+						leds_msg_0.led_value ? "ON" : "OFF",
+						leds_msg_1.led_value ? "ON" : "OFF", bitmask);
+				}
+			} else {
+				LOG_WRN("LEDS command received with insufficient data");
+			}
+			break;
+		}
+
 		case VOLTAGE: {
 			// TODO: Handle VOLTAGE command (read voltage sensor)
 			LOG_INF("VOLTAGE command received");
@@ -144,28 +204,12 @@ int command_handler_process(struct command_message_t *msg) {
 			break;
 		}
 
-		case SET_SERVO: {
-			// TODO: Handle SET_SERVO command
-			// Example: Extract servo ID and angle from msg->data
-			if (msg->length >= 5) {
-				uint8_t servo_id = msg->data[0];
-				// Extract float angle from bytes 1-4
-				uint32_t angle_bytes = 0;
-				for (int i = 0; i < 4; i++) {
-					angle_bytes |= ((uint32_t)msg->data[i + 1]) << (i * 8);
-				}
-				float angle = *((float *)&angle_bytes);
-				LOG_INF("SET_SERVO command received: servo_id=%d, angle=%f", servo_id, angle);
-			}
+		case ENABLE_LEG: {
+			// TODO: Handle ENABLE_LEG command
+			LOG_INF("ENABLE_LEG command received");
 			break;
 		}
-
-		case SET_LEG_SERVO: {
-			// TODO: Handle SET_LEG_SERVO command
-			LOG_INF("SET_LEG_SERVO command received");
-			break;
-		}
-
+		
 		case SET_LEG_SERVO_OFFSETS: {
 			// TODO: Handle SET_LEG_SERVO_OFFSETS command
 			if (msg->length >= 1) {

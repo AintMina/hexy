@@ -1,5 +1,6 @@
 build/
 
+# tmp
 reference/
-
-tests/
+notes.md
+tmp/

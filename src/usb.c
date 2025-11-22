@@ -97,15 +97,20 @@ static void parse_incoming_data(uint8_t *data, size_t len) {
 				/* We have a complete message, validate it */
 				memcpy(&current_msg, rx_buffer, total_size);
 				
+				/* Extract CRC from data[length] position (where it's stored) */
+				uint8_t received_crc = current_msg.data[current_msg.length];
+				
+				/* Calculate expected CRC */
 				uint8_t calculated_crc = command_calculate_crc(&current_msg);
 				
-				if (current_msg.crc == calculated_crc && current_msg.id == ID) {
+				if (received_crc == calculated_crc && current_msg.id == ID) {
 					LOG_DBG("Valid message received, command: %d", current_msg.command);
 					
 					/* Process command using common command handler */
 					command_handler_process(&current_msg);
 				} else {
-					LOG_WRN("Invalid message: CRC or ID mismatch");
+					LOG_WRN("Invalid message: CRC or ID mismatch (received: 0x%02X, calculated: 0x%02X)",
+						received_crc, calculated_crc);
 				}
 				
 				/* Reset for next message */

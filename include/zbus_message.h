@@ -1,0 +1,86 @@
+#ifndef ZBUS_MESSAGE_H
+#define ZBUS_MESSAGE_H
+
+#include <zephyr/zbus/zbus.h>
+#include <stdint.h>
+#include <stdbool.h>
+
+/* ZBUS message definitions for commands starting from LEDS */
+
+/* LEDS command message */
+struct leds_message {
+	uint8_t led_id;    /* LED ID (0 = LED0, 1 = LED1) */
+	bool led_value;   /* LED state (true = ON, false = OFF) */
+};
+
+/* VOLTAGE command message (request) */
+struct voltage_request_message {
+	uint8_t dummy;  /* Empty structs not allowed, use dummy field */
+};
+
+/* VOLTAGE response message */
+struct voltage_response_message {
+	float voltage;
+};
+
+/* CURRENT command message (request) */
+struct current_request_message {
+	uint8_t dummy;  /* Empty structs not allowed, use dummy field */
+};
+
+/* CURRENT response message */
+struct current_response_message {
+	float current;
+};
+
+/* SET_MODE command message */
+struct set_mode_message {
+	uint8_t mode;
+};
+
+/* ENABLE_LEG command message */
+struct enable_leg_message {
+	uint8_t leg_num;
+	bool enable;
+};
+
+/* SET_LEG_SERVO_OFFSETS command message */
+struct set_leg_servo_offsets_message {
+	uint8_t leg_num;
+	float offsets[3]; /* 3 servo offsets for the leg */
+};
+
+/* GET_LEG_SERVO_SETTINGS command message (request) */
+struct get_leg_servo_settings_request_message {
+	uint8_t leg_num;
+};
+
+/* GET_LEG_SERVO_SETTINGS response message */
+struct get_leg_servo_settings_response_message {
+	uint8_t leg_num;
+	float offsets[3]; /* 3 servo offsets for the leg */
+};
+
+/* SAVE_SERVO_SETTINGS command message */
+struct save_servo_settings_message {
+	uint8_t dummy;  /* Empty structs not allowed, use dummy field */
+};
+
+/* ZBUS channel declarations */
+/* Channel definitions are in src/zbus_message.c */
+ZBUS_CHAN_DECLARE(
+	leds_chan,
+	set_mode_chan,
+	enable_leg_chan,
+	set_leg_servo_offsets_chan,
+	save_servo_settings_chan,
+	voltage_request_chan,
+	voltage_response_chan,
+	current_request_chan,
+	current_response_chan,
+	get_leg_servo_settings_request_chan,
+	get_leg_servo_settings_response_chan
+);
+
+#endif /* ZBUS_MESSAGE_H */
+

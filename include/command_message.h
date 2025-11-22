@@ -53,8 +53,13 @@ enum commands_e {
     VOLTAGE,
     CURRENT,
     SET_MODE,
-    SET_SERVO,
-    SET_LEG_SERVO,
+        /* SLEEP */
+        /* IDLE */
+        /* DELTA_POSITION */
+        /* LEG_POSITION */
+        /* JOINT_POSITION */
+        /* CALIBRATION */
+    ENABLE_LEG,
     SET_LEG_SERVO_OFFSETS,
     GET_LEG_SERVO_SETTINGS,
     SAVE_SERVO_SETTINGS,
