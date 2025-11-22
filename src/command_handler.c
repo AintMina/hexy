@@ -1,0 +1,207 @@
+#include "command_handler.h"
+#include "command_message.h"
+#include "usb.h"
+
+#include <errno.h>
+#include <zephyr/logging/log.h>
+#include <string.h>
+
+LOG_MODULE_REGISTER(command_handler, LOG_LEVEL_INF);
+
+/**
+ * @brief Process a received command message
+ * 
+ * This function handles incoming command messages by parsing the command
+ * type and executing the appropriate handler for each command.
+ * 
+ * @param msg Pointer to the received command message
+ * @return 0 on success, negative error code on failure
+ */
+int command_handler_process(struct command_message_t *msg) {
+	if (msg == NULL) {
+		LOG_ERR("Received NULL message pointer");
+		return -EINVAL;
+	}
+
+	LOG_DBG("Processing command: %d, length: %d", msg->command, msg->length);
+
+	switch (msg->command) {
+		case COMMAND_ERROR: {
+			LOG_WRN("Received COMMAND_ERROR");
+			// TODO: Handle error command
+			break;
+		}
+
+		case LEG_1_XYZ: {
+			// TODO: Handle LEG_1_XYZ command
+			// Example: Extract x, y, z coordinates from msg->data
+			LOG_INF("LEG_1_XYZ command received");
+			break;
+		}
+
+		case LEG_2_XYZ: {
+			// TODO: Handle LEG_2_XYZ command
+			LOG_INF("LEG_2_XYZ command received");
+			break;
+		}
+
+		case LEG_3_XYZ: {
+			// TODO: Handle LEG_3_XYZ command
+			LOG_INF("LEG_3_XYZ command received");
+			break;
+		}
+
+		case LEG_4_XYZ: {
+			// TODO: Handle LEG_4_XYZ command
+			LOG_INF("LEG_4_XYZ command received");
+			break;
+		}
+
+		case LEG_5_XYZ: {
+			// TODO: Handle LEG_5_XYZ command
+			LOG_INF("LEG_5_XYZ command received");
+			break;
+		}
+
+		case LEG_6_XYZ: {
+			// TODO: Handle LEG_6_XYZ command
+			LOG_INF("LEG_6_XYZ command received");
+			break;
+		}
+
+		case MOVE: {
+			// TODO: Handle MOVE command
+			LOG_INF("MOVE command received");
+			break;
+		}
+
+		case MOVE_X: {
+			// TODO: Handle MOVE_X command
+			LOG_INF("MOVE_X command received");
+			break;
+		}
+
+		case MOVE_Y: {
+			// TODO: Handle MOVE_Y command
+			LOG_INF("MOVE_Y command received");
+			break;
+		}
+
+		case MOVE_Z: {
+			// TODO: Handle MOVE_Z command
+			LOG_INF("MOVE_Z command received");
+			break;
+		}
+
+		case MOVE_ROTATION: {
+			// TODO: Handle MOVE_ROTATION command
+			LOG_INF("MOVE_ROTATION command received");
+			break;
+		}
+
+		case JOINTS: {
+			// TODO: Handle JOINTS command
+			LOG_INF("JOINTS command received");
+			break;
+		}
+
+		case JOINTS_LEG_1:
+		case JOINTS_LEG_2:
+		case JOINTS_LEG_3:
+		case JOINTS_LEG_4:
+		case JOINTS_LEG_5:
+		case JOINTS_LEG_6: {
+			// TODO: Handle JOINTS_LEG_X commands
+			uint8_t leg_num = msg->command - JOINTS_LEG_1 + 1;
+			LOG_INF("JOINTS_LEG_%d command received", leg_num);
+			break;
+		}
+
+		case VOLTAGE: {
+			// TODO: Handle VOLTAGE command (read voltage sensor)
+			LOG_INF("VOLTAGE command received");
+			// Example response:
+			// struct command_message_t response;
+			// uint8_t voltage_data[4];
+			// // ... populate voltage_data with voltage reading ...
+			// command_create_message(&response, 4, VOLTAGE, voltage_data);
+			// usb_send_command(&response);
+			break;
+		}
+
+		case CURRENT: {
+			// TODO: Handle CURRENT command (read current sensor)
+			LOG_INF("CURRENT command received");
+			break;
+		}
+
+		case SET_MODE: {
+			// TODO: Handle SET_MODE command
+			if (msg->length >= 1) {
+				uint8_t mode = msg->data[0];
+				LOG_INF("SET_MODE command received: mode=%d", mode);
+			}
+			break;
+		}
+
+		case SET_SERVO: {
+			// TODO: Handle SET_SERVO command
+			// Example: Extract servo ID and angle from msg->data
+			if (msg->length >= 5) {
+				uint8_t servo_id = msg->data[0];
+				// Extract float angle from bytes 1-4
+				uint32_t angle_bytes = 0;
+				for (int i = 0; i < 4; i++) {
+					angle_bytes |= ((uint32_t)msg->data[i + 1]) << (i * 8);
+				}
+				float angle = *((float *)&angle_bytes);
+				LOG_INF("SET_SERVO command received: servo_id=%d, angle=%f", servo_id, angle);
+			}
+			break;
+		}
+
+		case SET_LEG_SERVO: {
+			// TODO: Handle SET_LEG_SERVO command
+			LOG_INF("SET_LEG_SERVO command received");
+			break;
+		}
+
+		case SET_LEG_SERVO_OFFSETS: {
+			// TODO: Handle SET_LEG_SERVO_OFFSETS command
+			if (msg->length >= 1) {
+				uint8_t leg_num = msg->data[0];
+				LOG_INF("SET_LEG_SERVO_OFFSETS command received: leg=%d", leg_num);
+			}
+			break;
+		}
+
+		case GET_LEG_SERVO_SETTINGS: {
+			// TODO: Handle GET_LEG_SERVO_SETTINGS command
+			if (msg->length >= 1) {
+				uint8_t leg_num = msg->data[0];
+				LOG_INF("GET_LEG_SERVO_SETTINGS command received: leg=%d", leg_num);
+				// Example response:
+				// struct command_message_t response;
+				// uint8_t settings_data[12]; // 3 floats * 4 bytes
+				// // ... populate settings_data with servo settings ...
+				// command_create_message(&response, 12, GET_LEG_SERVO_SETTINGS, settings_data);
+				// usb_send_command(&response);
+			}
+			break;
+		}
+
+		case SAVE_SERVO_SETTINGS: {
+			// TODO: Handle SAVE_SERVO_SETTINGS command
+			LOG_INF("SAVE_SERVO_SETTINGS command received");
+			break;
+		}
+
+		default: {
+			LOG_WRN("Unknown command received: %d", msg->command);
+			return -EINVAL;
+		}
+	}
+
+	return 0;
+}
+

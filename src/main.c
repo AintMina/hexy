@@ -1,74 +1,52 @@
-#include <errno.h>
+/*
+
+     (1)               (6)
+       \               /
+        \             /
+         \           /
+          *---(F)---*
+         /           \
+        /             \
+       /               \
+(2)---*                 *---(5)
+       \               /
+        \             /
+         \           /
+          *---(B)---*
+         /           \
+        /             \
+       /               \
+     (3)               (4)
+
+*/
+
+#include <stdio.h>
+#include <string.h>
 #include <zephyr/device.h>
-#include <zephyr/drivers/gpio.h>
 #include <zephyr/kernel.h>
+
 #include <zephyr/logging/log.h>
 
-#include "cd74hc4067.h"
+LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 
-LOG_MODULE_REGISTER(app, LOG_LEVEL_INF);
+#include "usb.h"
+#include "command_message.h"
 
-#define MUX_NODE DT_ALIAS(mux0)
-#define MUX_COMMON_NODE DT_ALIAS(mux_common)
+int main(void) {
 
-static struct gpio_dt_spec mux_common;
-
-void main(void)
-{
-	const struct device *mux;
-	uint8_t channel = 0U;
-	int ret;
-
-	if (!DT_NODE_HAS_STATUS(MUX_NODE, okay)) {
-		LOG_ERR("mux0 alias is missing or disabled in devicetree");
-		return;
+	while (!usb_init()) {
+		k_msleep(100);
+	}
+    
+    // Send a command example
+    struct command_message_t response;
+    uint8_t data[32] = {42};
+    command_create_message(&response, 2, VOLTAGE, data);
+	
+	while(1) {
+		usb_send_command(&response);
+		k_msleep(1000);
 	}
 
-	if (!DT_NODE_HAS_STATUS(MUX_COMMON_NODE, okay)) {
-		LOG_ERR("mux_common alias is missing or disabled in devicetree");
-		return;
-	}
-
-	mux = DEVICE_DT_GET(MUX_NODE);
-	if (!device_is_ready(mux)) {
-		LOG_ERR("cd74hc4067 device is not ready");
-		return;
-	}
-
-	mux_common = (struct gpio_dt_spec)GPIO_DT_SPEC_GET(MUX_COMMON_NODE, gpios);
-	if (!device_is_ready(mux_common.port)) {
-		LOG_ERR("Mux common GPIO port is not ready");
-		return;
-	}
-
-	ret = gpio_pin_configure_dt(&mux_common, GPIO_OUTPUT_INACTIVE);
-	if (ret != 0) {
-		LOG_ERR("Failed to configure mux common pin (%d)", ret);
-		return;
-	}
-
-	ret = cd74hc4067_enable(mux);
-	if ((ret != 0) && (ret != -ENOTSUP)) {
-		LOG_ERR("Failed to enable multiplexer (%d)", ret);
-		return;
-	}
-
-	LOG_INF("Blinking sequentially across mux channels");
-
-	while (true) {
-		ret = cd74hc4067_select_channel(mux, channel);
-		if (ret != 0) {
-			LOG_ERR("Failed to select channel %u (%d)", channel, ret);
-			break;
-		}
-		k_msleep(10);
-
-		gpio_pin_set_dt(&mux_common, 1);
-		k_msleep(150);
-		gpio_pin_set_dt(&mux_common, 0);
-		k_msleep(150);
-
-		channel = (channel + 1U) % 16U;
-	}
+	return 0;
 }
-

@@ -175,6 +175,14 @@
 	pinctrl-names = "default";
 };
 
+zephyr_udc0: &usbd {
+	status = "okay";
+	cdc_acm_uart0 {
+		compatible = "zephyr,cdc-acm-uart";
+		label = "Zephyr USB CDC-ACM";
+	};
+};
+
 gpio0_lo: &gpio0 {
 	status = "okay";
 };
@@ -255,10 +263,6 @@ adc0: &adc {
 };
 
 &timer0 {
-	status = "okay";
-};
-
-zephyr_udc0: &usbd {
 	status = "okay";
 };
 
