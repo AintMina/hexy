@@ -1,4 +1,5 @@
 #include "zbus_message.h"
+#include "command_message.h"
 
 /* ZBUS channel definitions */
 /* Note: leds_listener is defined in led.c and added at runtime */
@@ -17,7 +18,7 @@ ZBUS_CHAN_DEFINE(
 	NULL,
 	NULL,
 	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
-	ZBUS_MSG_INIT(0)
+	ZBUS_MSG_INIT(.mode = MODE_IDLE)
 );
 
 ZBUS_CHAN_DEFINE(

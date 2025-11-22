@@ -196,10 +196,30 @@ int command_handler_process(struct command_message_t *msg) {
 		}
 
 		case SET_MODE: {
-			// TODO: Handle SET_MODE command
 			if (msg->length >= 1) {
 				uint8_t mode = msg->data[0];
+				
+				/* Validate mode is within valid range */
+				if (mode >= MODE_NR_MODES) {
+					LOG_ERR("Invalid mode received: %d (max: %d)", mode, MODE_NR_MODES - 1);
+					return -EINVAL;
+				}
+				
+				/* Publish mode change to ZBUS */
+				struct set_mode_message set_mode_msg = {
+					.mode = mode
+				};
+				
+				int ret = zbus_chan_pub(&set_mode_chan, &set_mode_msg, K_NO_WAIT);
+				if (ret != 0) {
+					LOG_ERR("Failed to publish SET_MODE message: %d", ret);
+					return ret;
+				}
+				
 				LOG_INF("SET_MODE command received: mode=%d", mode);
+			} else {
+				LOG_WRN("SET_MODE command received with insufficient data");
+				return -EINVAL;
 			}
 			break;
 		}

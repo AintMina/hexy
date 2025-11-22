@@ -66,6 +66,16 @@ enum commands_e {
     COMMAND_ENUM_SIZE,
 };
 
+enum mode_e {
+    MODE_SLEEP,
+    MODE_IDLE,
+    MODE_DELTA_POSITION,
+    MODE_LEG_POSITION,
+    MODE_JOINT_POSITION,
+    MODE_CALIBRATION,
+    MODE_NR_MODES,
+};
+
 struct command_message_t {
     uint8_t prefix;
     uint8_t length;
