@@ -49,6 +49,13 @@ enum commands_e {
     JOINTS_LEG_4,
     JOINTS_LEG_5,
     JOINTS_LEG_6,
+    LEGS_ADC,
+    LEG_1_ADC,
+    LEG_2_ADC,
+    LEG_3_ADC,
+    LEG_4_ADC,
+    LEG_5_ADC,
+    LEG_6_ADC,
     LEDS,
     VOLTAGE,
     CURRENT,
@@ -81,27 +88,9 @@ struct command_message_t {
     uint8_t length;
     uint8_t id;
     uint8_t command;
-    uint8_t data[32];
+    uint8_t data[40];  /* Increased to 40 to fit 18 ADC channels (4 bytes timestamp + 18*2 bytes) */
     uint8_t crc;
 }__attribute__((packed));
-
-struct joystick_message_t {
-    uint8_t id;
-    uint8_t prefix;
-    uint8_t x_left;
-    uint8_t y_left;
-    uint8_t x_right;
-    uint8_t y_right;
-    uint8_t buttons;
-    uint8_t shoulder_left;
-    uint8_t shoulder_right;
-    uint8_t gyro_x;
-    uint8_t gyro_y;
-    uint8_t gyro_z;
-    uint8_t acc_x;
-    uint8_t acc_y;
-    uint8_t acc_z;
-} __attribute__((packed));
 
 void command_message_init(struct command_message_t *msg);
 void command_create_message(struct command_message_t *msg, uint8_t length, enum commands_e command, uint8_t data[32]);

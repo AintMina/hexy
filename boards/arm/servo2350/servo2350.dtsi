@@ -10,8 +10,14 @@
 	chosen {
 		zephyr,sram = &sram0;
 		zephyr,flash = &flash0;
-		zephyr,console = &uart0;
-		zephyr,shell-uart = &uart0;
+		zephyr,console = &cdc_acm_uart0;
+		zephyr,shell-uart = &cdc_acm_uart0;
+	};
+
+	zephyr,user {
+		io-channels = 	<&adc 0>,  /* ADC channel 1 (adc2) - connected to mux */
+						<&adc 1>,  /* ADC channel 0 (adc1) - direct channel 16 */
+						<&adc 2>; /* ADC channel 2 (adc3) - direct channel 17 */
 	};
 
 	leds {
@@ -128,6 +134,10 @@
 		servo16 = &servo16;
 		servo17 = &servo17;
 		servo18 = &servo18;
+		adc-mux = &adc1;
+		adc0 = &adc1;
+		adc2 = &adc2;
+		adc3 = &adc3;
 	};
 
 	pico_header: connector {
@@ -177,7 +187,7 @@
 
 zephyr_udc0: &usbd {
 	status = "okay";
-	cdc_acm_uart0 {
+	cdc_acm_uart0: cdc_acm_uart0 {
 		compatible = "zephyr,cdc-acm-uart";
 		label = "Zephyr USB CDC-ACM";
 	};
@@ -196,7 +206,7 @@ gpio0_lo: &gpio0 {
 	clock-frequency = <DT_FREQ_M(8)>;
 	pinctrl-0 = <&spi0_default>;
 	pinctrl-names = "default";
-	status = "okay";
+	status = "disabled";
 };
 
 &i2c0 {

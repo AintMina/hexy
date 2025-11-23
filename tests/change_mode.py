@@ -22,7 +22,7 @@ import sys
 # Command message constants
 PREFIX = 0x69
 ID = 0x00
-SET_MODE_COMMAND = 22  # SET_MODE command enum value (counting from COMMAND_ERROR=0: LEDS=19, VOLTAGE=20, CURRENT=21, SET_MODE=22)
+SET_MODE_COMMAND = 29  # SET_MODE command enum value 
 
 # Mode names for display
 MODE_NAMES = {

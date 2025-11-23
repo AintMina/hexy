@@ -1,0 +1,70 @@
+#ifndef ADC_THREAD_H
+#define ADC_THREAD_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/**
+ * @file adc_thread.h
+ * @brief ADC reading thread module
+ * 
+ * This module provides a thread that periodically reads ADC channels.
+ * The thread can be enabled and disabled dynamically.
+ */
+
+/**
+ * @brief Initialize the ADC thread module
+ * 
+ * Sets up the ADC thread and registers it with the mode handler.
+ * The thread will start reading when enabled.
+ * 
+ * @return 0 on success, negative error code on failure
+ */
+int adc_thread_init(void);
+
+/**
+ * @brief Enable the ADC thread
+ * 
+ * Starts periodic ADC readings. If the thread is already enabled,
+ * this function has no effect.
+ * 
+ * @return 0 on success, negative error code on failure
+ */
+int adc_thread_enable(void);
+
+/**
+ * @brief Disable the ADC thread
+ * 
+ * Stops periodic ADC readings. The thread will continue to exist
+ * but will not perform readings until re-enabled.
+ * 
+ * @return 0 on success, negative error code on failure
+ */
+int adc_thread_disable(void);
+
+/**
+ * @brief Check if the ADC thread is enabled
+ * 
+ * @return true if enabled, false otherwise
+ */
+bool adc_thread_is_enabled(void);
+
+/**
+ * @brief Set the ADC reading interval
+ * 
+ * Sets the time interval between ADC readings in milliseconds.
+ * 
+ * @param interval_ms Reading interval in milliseconds (minimum 10ms)
+ * @return 0 on success, negative error code on failure
+ */
+int adc_thread_set_interval(uint32_t interval_ms);
+
+/**
+ * @brief Get the ADC reading interval
+ * 
+ * @return Current reading interval in milliseconds
+ */
+uint32_t adc_thread_get_interval(void);
+
+#endif /* ADC_THREAD_H */
+

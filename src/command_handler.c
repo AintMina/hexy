@@ -120,6 +120,24 @@ int command_handler_process(struct command_message_t *msg) {
 			break;
 		}
 
+		case LEGS_ADC: {
+			// TODO: Handle LEGS_ADC command (read ADC for all legs)
+			LOG_INF("LEGS_ADC command received");
+			break;
+		}
+
+		case LEG_1_ADC:
+		case LEG_2_ADC:
+		case LEG_3_ADC:
+		case LEG_4_ADC:
+		case LEG_5_ADC:
+		case LEG_6_ADC: {
+			// TODO: Handle LEG_X_ADC commands
+			uint8_t leg_num = msg->command - LEG_1_ADC + 1;
+			LOG_INF("LEG_%d_ADC command received", leg_num);
+			break;
+		}
+
 		case LEDS: {
 			if (msg->length >= 1) {
 				/* Support both formats:

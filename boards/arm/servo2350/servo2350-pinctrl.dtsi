@@ -56,7 +56,7 @@
 
 	adc_default: adc_default {
 		group1 {
-			pinmux = <ADC_CH0_P40>, <ADC_CH1_P41>, <ADC_CH2_P42>;
+			pinmux = <ADC_CH0_P40>, <ADC_CH1_P41>, <ADC_CH2_P42>, <ADC_CH3_P43>;
 			input-enable;
 		};
 	};

@@ -19,7 +19,7 @@
  * @param start_point Input array [x, y] for the start point
  * @param end_point Input array [x, y] for the end point
  */
-void get_bezier_middle_point(int32_t *return_point, int32_t *start_point, int32_t *end_point);
+void get_bezier_middle_point(int32_t return_point[2], int32_t start_point[2], int32_t end_point[2]);
 
 /**
  * @brief Calculate a point on a quadratic Bezier curve (auto-generated control point)
@@ -35,7 +35,7 @@ void get_bezier_middle_point(int32_t *return_point, int32_t *start_point, int32_
  *             - 1.0 returns the end point
  *             - 0.5 returns a point near the middle of the curve
  */
-void get_bezier_point(int32_t *return_point, int32_t *start_point, int32_t *end_point, float time);
+void get_bezier_point(int32_t return_point[2], int32_t start_point[2], int32_t end_point[2], float time);
 
 /**
  * @brief Calculate a point on a quadratic Bezier curve (with explicit control point)
@@ -51,8 +51,8 @@ void get_bezier_point(int32_t *return_point, int32_t *start_point, int32_t *end_
  *             - 0.0 returns the start point
  *             - 1.0 returns the end point
  */
-void get_bezier_point_with_control(int32_t *return_point, int32_t *start_point, 
-                                    int32_t *middle_point, int32_t *end_point, float time);
+void get_bezier_point_with_control(int32_t return_point[2], int32_t start_point[2], 
+                                    int32_t middle_point[2], int32_t end_point[2], float time);
 
 /**
  * @brief Calculate a point on a linear interpolation between two points
@@ -67,6 +67,6 @@ void get_bezier_point_with_control(int32_t *return_point, int32_t *start_point,
  *             - 0.0 returns the start point
  *             - 1.0 returns the end point
  */
-void get_bezier_line_point(int32_t *return_point, int32_t *start_point, int32_t *end_point, float time);
+void get_bezier_line_point(int32_t return_point[2], int32_t start_point[2], int32_t end_point[2], float time);
 
 #endif // BEZIER_H

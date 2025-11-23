@@ -34,6 +34,7 @@ LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 #include "led.h"
 #include "mode_handler.h"
 #include "test_led_blink.h"
+#include "adc_thread.h"
 #include "zbus_message.h"
 
 #include <zephyr/zbus/zbus.h>
@@ -80,6 +81,15 @@ int main(void) {
 		/* Continue anyway - test module is not critical */
 	} else {
 		LOG_INF("Test LED blink module initialized");
+	}
+
+	/* Initialize ADC thread module */
+	ret = adc_thread_init();
+	if (ret != 0) {
+		LOG_ERR("Failed to initialize ADC thread: %d", ret);
+		/* Continue anyway - ADC thread is not critical */
+	} else {
+		LOG_INF("ADC thread module initialized");
 	}
 
 	LOG_INF("Initialization complete");

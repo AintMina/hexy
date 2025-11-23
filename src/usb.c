@@ -17,11 +17,18 @@ const struct device *const uart_dev = DEVICE_DT_GET_ONE(zephyr_cdc_acm_uart);
 
 #define RING_BUF_SIZE 1024
 #define RX_BUF_SIZE 256
+#define ADC_MSG_QUEUE_SIZE 16
 
 static uint8_t ring_buffer[RING_BUF_SIZE];
 static struct ring_buf ringbuf;
 static bool rx_throttled;
 static struct usbd_context *usbd;
+
+/* Thread-safe message queue for ADC messages */
+K_MSGQ_DEFINE(adc_msg_queue, sizeof(struct command_message_t), ADC_MSG_QUEUE_SIZE, 4);
+
+/* Mutex for thread-safe USB sending */
+static struct k_mutex usb_send_mutex;
 
 /* Message parsing state */
 static uint8_t rx_buffer[RX_BUF_SIZE];
@@ -170,6 +177,39 @@ static void interrupt_handler(const struct device *dev, void *user_data) {
 	}
 }
 
+/* USB writer thread stack and control block */
+#define USB_WRITER_STACK_SIZE 1024
+K_THREAD_STACK_DEFINE(usb_writer_stack, USB_WRITER_STACK_SIZE);
+static struct k_thread usb_writer_thread_data;
+static k_tid_t usb_writer_thread_id = NULL;
+
+/**
+ * @brief USB writer thread entry point
+ * 
+ * This thread processes ADC messages from the queue and sends them over USB.
+ */
+static void usb_writer_thread_entry(void *p1, void *p2, void *p3)
+{
+	ARG_UNUSED(p1);
+	ARG_UNUSED(p2);
+	ARG_UNUSED(p3);
+
+	LOG_INF("USB writer thread started");
+
+	struct command_message_t msg;
+
+	while (1) {
+		/* Wait for a message from the queue */
+		if (k_msgq_get(&adc_msg_queue, &msg, K_FOREVER) == 0) {
+			/* Send the message over USB (usb_send_command is thread-safe) */
+			int ret = usb_send_command(&msg);
+			if (ret != 0) {
+				LOG_ERR("Failed to send ADC message: %d", ret);
+			}
+		}
+	}
+}
+
 int usb_init(void) {
 	int err;
 
@@ -184,12 +224,34 @@ int usb_init(void) {
 
 	ring_buf_init(&ringbuf, sizeof(ring_buffer), ring_buffer);
 
+	/* Initialize USB send mutex */
+	k_mutex_init(&usb_send_mutex);
+
 	/* Wait 100ms for the host to do all settings */
 	k_msleep(100);
 
 	uart_irq_callback_set(uart_dev, interrupt_handler);
 	/* Enable rx interrupts */
 	uart_irq_rx_enable(uart_dev);
+
+	/* Create USB writer thread */
+	usb_writer_thread_id = k_thread_create(
+		&usb_writer_thread_data,
+		usb_writer_stack,
+		K_THREAD_STACK_SIZEOF(usb_writer_stack),
+		usb_writer_thread_entry,
+		NULL, NULL, NULL,
+		5,  /* Priority 5 */
+		0,
+		K_NO_WAIT
+	);
+
+	if (usb_writer_thread_id == NULL) {
+		LOG_ERR("Failed to create USB writer thread");
+		return -ENOMEM;
+	}
+
+	LOG_INF("USB writer thread created");
 
 	return 0;
 }
@@ -199,9 +261,17 @@ const struct device *usb_get_uart_device(void) {
 }
 
 int usb_send_command(struct command_message_t *msg) {
+	int ret = 0;
+
 	if (!device_is_ready(uart_dev)) {
 		LOG_ERR("UART device not ready");
 		return -ENODEV;
+	}
+
+	/* Acquire mutex for thread-safe sending */
+	if (k_mutex_lock(&usb_send_mutex, K_FOREVER) != 0) {
+		LOG_ERR("Failed to acquire USB send mutex");
+		return -EAGAIN;
 	}
 
 	/* Calculate message size */
@@ -214,5 +284,21 @@ int usb_send_command(struct command_message_t *msg) {
 	}
 
 	LOG_DBG("Sent command: %d, length: %d", msg->command, msg->length);
+
+	k_mutex_unlock(&usb_send_mutex);
+	return ret;
+}
+
+int usb_enqueue_adc_message(struct command_message_t *msg) {
+	/* Try to put message in queue (non-blocking) */
+	int ret = k_msgq_put(&adc_msg_queue, msg, K_NO_WAIT);
+	if (ret != 0) {
+		if (ret == -EAGAIN) {
+			LOG_WRN("ADC message queue full, dropping message");
+		} else {
+			LOG_ERR("Failed to enqueue ADC message: %d", ret);
+		}
+		return ret;
+	}
 	return 0;
 }

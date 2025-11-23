@@ -5,6 +5,7 @@
 
 #include "bezier.h"
 #include <math.h>
+#include <stdio.h>
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -27,7 +28,7 @@
  * 2. Calculating the angle perpendicular to the line segment
  * 3. Positioning the control point at a distance proportional to the line length
  */
-void get_bezier_middle_point(int32_t *return_point, int32_t *start_point, int32_t *end_point) {
+void get_bezier_middle_point(int32_t return_point[2], int32_t start_point[2], int32_t end_point[2]) {
     if (return_point == NULL || start_point == NULL || end_point == NULL) {
         return;
     }
@@ -68,7 +69,7 @@ void get_bezier_middle_point(int32_t *return_point, int32_t *start_point, int32_
  * Uses the quadratic Bezier formula: B(t) = (1-t)²P₀ + 2(1-t)tP₁ + t²P₂
  * where P₀ is start, P₁ is control, and P₂ is end.
  */
-void get_bezier_point(int32_t *return_point, int32_t *start_point, int32_t *end_point, float time) {
+void get_bezier_point(int32_t return_point[2], int32_t start_point[2], int32_t end_point[2], float time) {
     if (return_point == NULL || start_point == NULL || end_point == NULL) {
         return;
     }
@@ -104,8 +105,8 @@ void get_bezier_point(int32_t *return_point, int32_t *start_point, int32_t *end_
  * Uses the quadratic Bezier formula: B(t) = (1-t)²P₀ + 2(1-t)tP₁ + t²P₂
  * where P₀ is start, P₁ is control, and P₂ is end.
  */
-void get_bezier_point_with_control(int32_t *return_point, int32_t *start_point, 
-                                    int32_t *middle_point, int32_t *end_point, float time) {
+void get_bezier_point_with_control(int32_t return_point[2], int32_t start_point[2], 
+                                    int32_t middle_point[2], int32_t end_point[2], float time) {
     if (return_point == NULL || start_point == NULL || 
         middle_point == NULL || end_point == NULL) {
         return;
@@ -138,7 +139,7 @@ void get_bezier_point_with_control(int32_t *return_point, int32_t *start_point,
  * Uses linear interpolation formula: L(t) = (1-t)P₀ + tP₁
  * This creates a straight line segment between start and end points.
  */
-void get_bezier_line_point(int32_t *return_point, int32_t *start_point, int32_t *end_point, float time) {
+void get_bezier_line_point(int32_t return_point[2], int32_t start_point[2], int32_t end_point[2], float time) {
     if (return_point == NULL || start_point == NULL || end_point == NULL) {
         return;
     }

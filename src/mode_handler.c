@@ -21,6 +21,7 @@ static k_tid_t robot_controller_thread = NULL;
 static k_tid_t calibration_thread = NULL;
 static k_tid_t sensor_thread = NULL;
 static k_tid_t test_led_blink_thread = NULL;
+static k_tid_t adc_thread = NULL;
 /* Add more thread handles as needed */
 
 /**
@@ -69,6 +70,10 @@ static int set_mode(enum mode_e new_mode)
 			k_thread_abort(test_led_blink_thread);
 			test_led_blink_thread = NULL;
 		}
+		if (adc_thread != NULL) {
+			k_thread_abort(adc_thread);
+			adc_thread = NULL;
+		}
 		LOG_INF("Entered SLEEP mode - all threads aborted");
 		break;
 
@@ -89,6 +94,10 @@ static int set_mode(enum mode_e new_mode)
 		if (test_led_blink_thread != NULL) {
 			k_thread_abort(test_led_blink_thread);
 			test_led_blink_thread = NULL;
+		}
+		if (adc_thread != NULL) {
+			k_thread_abort(adc_thread);
+			adc_thread = NULL;
 		}
 		LOG_INF("Entered IDLE mode - control threads aborted");
 		break;
@@ -229,6 +238,9 @@ int mode_deinit(void)
 	if (test_led_blink_thread != NULL) {
 		k_thread_abort(test_led_blink_thread);
 	}
+	if (adc_thread != NULL) {
+		k_thread_abort(adc_thread);
+	}
 
 	/* Remove listener from ZBUS channel */
 	ret = zbus_chan_remove_obs(&set_mode_chan, &set_mode_listener, K_MSEC(200));
@@ -267,6 +279,9 @@ int mode_register_thread(const char *thread_type, k_tid_t thread_id)
 	} else if (strcmp(thread_type, "test_led_blink") == 0) {
 		test_led_blink_thread = thread_id;
 		LOG_INF("Registered test_led_blink thread");
+	} else if (strcmp(thread_type, "adc_thread") == 0) {
+		adc_thread = thread_id;
+		LOG_INF("Registered adc_thread");
 	} else {
 		LOG_WRN("Unknown thread type: %s", thread_type);
 		k_mutex_unlock(&mode_mutex);
