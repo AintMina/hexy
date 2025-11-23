@@ -11,6 +11,7 @@
 #include <zephyr/device.h>
 #include <zephyr/devicetree.h>
 #include <zephyr/drivers/adc.h>
+#include <zephyr/pm/device.h>
 #include <errno.h>
 #include <stdbool.h>
 #include <string.h>
@@ -30,7 +31,7 @@ static k_tid_t adc_thread_id = NULL;
 
 /* Thread state */
 static bool adc_thread_enabled = false;
-static uint32_t adc_interval_ms = 1; /* Default 10ms interval */
+static uint32_t adc_interval_ms = 100; /* Default 100ms interval */
 static uint8_t adc_average_count = 1; /* Default 1 sample (no averaging) */
 static struct k_mutex adc_state_mutex;
 
@@ -38,10 +39,6 @@ static struct k_mutex adc_state_mutex;
 #define NUM_ADC_CHANNELS 18
 #define NUM_MUX_CHANNELS 16
 
-/* ADC DT specs - using io-channels from zephyr,user node */
-/* Index 0 = adc2 (channel 1) - connected to mux (channels 0-15) */
-/* Index 1 = adc1 (channel 0) - direct channel 16 */
-/* Index 2 = adc3 (channel 2) - direct channel 17 */
 static const struct adc_dt_spec adc2_spec = ADC_DT_SPEC_GET_BY_IDX(ZEPHYR_USER_NODE, 0);
 static const struct adc_dt_spec adc1_spec = ADC_DT_SPEC_GET_BY_IDX(ZEPHYR_USER_NODE, 1);
 static const struct adc_dt_spec adc3_spec = ADC_DT_SPEC_GET_BY_IDX(ZEPHYR_USER_NODE, 2);
@@ -189,6 +186,11 @@ static int adc_thread_create(void) {
 		return 0;
 	}
 
+	/* Enable thread before creating it so it doesn't exit immediately */
+	k_mutex_lock(&adc_state_mutex, K_FOREVER);
+	adc_thread_enabled = true;
+	k_mutex_unlock(&adc_state_mutex);
+
 	/* Create the thread */
 	adc_thread_id = k_thread_create(
 		&adc_thread_data,
@@ -239,8 +241,7 @@ static void mode_change_handler(const struct zbus_channel *chan) {
 		if (adc_thread_id == NULL) {
 			LOG_INF("Mode changed to %d, creating ADC thread", new_mode);
 			adc_thread_create();
-			/* Auto-enable ADC reading when thread is created */
-			adc_thread_enable();
+			/* Thread is already enabled in adc_thread_create() */
 		} else {
 			LOG_DBG("Mode changed to %d, thread will adapt", new_mode);
 			/* Ensure ADC is enabled for active modes */
@@ -389,6 +390,7 @@ int adc_thread_init(void) {
 			LOG_ERR("Failed to create ADC thread: %d", ret);
 			return ret;
 		}
+		/* Thread is already enabled in adc_thread_create() */
 	}
 
 	LOG_INF("ADC thread module initialized");
@@ -396,6 +398,14 @@ int adc_thread_init(void) {
 }
 
 int adc_thread_enable(void) {
+	/* Resume ADC devices for power management (if PM is enabled) */
+	// TODO: This probably needs to be in more places
+#if defined(CONFIG_PM_DEVICE) || defined(CONFIG_PM_DEVICE_RUNTIME)
+	pm_device_action_run(adc2_spec.dev, PM_DEVICE_ACTION_RESUME);
+	pm_device_action_run(adc1_spec.dev, PM_DEVICE_ACTION_RESUME);
+	pm_device_action_run(adc3_spec.dev, PM_DEVICE_ACTION_RESUME);
+#endif
+	
 	k_mutex_lock(&adc_state_mutex, K_FOREVER);
 	adc_thread_enabled = true;
 	k_mutex_unlock(&adc_state_mutex);
@@ -412,6 +422,13 @@ int adc_thread_disable(void) {
 	k_mutex_lock(&adc_state_mutex, K_FOREVER);
 	adc_thread_enabled = false;
 	k_mutex_unlock(&adc_state_mutex);
+	
+	/* Suspend ADC devices to save power (if PM is enabled) */
+#if defined(CONFIG_PM_DEVICE) || defined(CONFIG_PM_DEVICE_RUNTIME)
+	pm_device_action_run(adc2_spec.dev, PM_DEVICE_ACTION_SUSPEND);
+	pm_device_action_run(adc1_spec.dev, PM_DEVICE_ACTION_SUSPEND);
+	pm_device_action_run(adc3_spec.dev, PM_DEVICE_ACTION_SUSPEND);
+#endif
 	
 	return 0;
 }
