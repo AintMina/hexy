@@ -17,7 +17,8 @@ const struct device *const uart_dev = DEVICE_DT_GET_ONE(zephyr_cdc_acm_uart);
 
 #define RING_BUF_SIZE 1024
 #define RX_BUF_SIZE 256
-#define ADC_MSG_QUEUE_SIZE 16
+/* Increase queue size to handle bursts: 100 messages = ~1 second at 10ms interval */
+#define ADC_MSG_QUEUE_SIZE 100
 
 static uint8_t ring_buffer[RING_BUF_SIZE];
 static struct ring_buf ringbuf;
@@ -26,6 +27,10 @@ static struct usbd_context *usbd;
 
 /* Thread-safe message queue for ADC messages */
 K_MSGQ_DEFINE(adc_msg_queue, sizeof(struct command_message_t), ADC_MSG_QUEUE_SIZE, 4);
+
+/* Statistics for dropped messages */
+static uint32_t adc_msg_dropped_count = 0;
+static uint32_t adc_msg_sent_count = 0;
 
 /* Mutex for thread-safe USB sending */
 static struct k_mutex usb_send_mutex;
@@ -203,7 +208,9 @@ static void usb_writer_thread_entry(void *p1, void *p2, void *p3)
 		if (k_msgq_get(&adc_msg_queue, &msg, K_FOREVER) == 0) {
 			/* Send the message over USB (usb_send_command is thread-safe) */
 			int ret = usb_send_command(&msg);
-			if (ret != 0) {
+			if (ret == 0) {
+				adc_msg_sent_count++;
+			} else {
 				LOG_ERR("Failed to send ADC message: %d", ret);
 			}
 		}
@@ -235,13 +242,14 @@ int usb_init(void) {
 	uart_irq_rx_enable(uart_dev);
 
 	/* Create USB writer thread */
+	/* Priority 7 (higher than ADC thread priority 6) to ensure USB sending doesn't get starved */
 	usb_writer_thread_id = k_thread_create(
 		&usb_writer_thread_data,
 		usb_writer_stack,
 		K_THREAD_STACK_SIZEOF(usb_writer_stack),
 		usb_writer_thread_entry,
 		NULL, NULL, NULL,
-		5,  /* Priority 5 */
+		7,  /* Priority 7 - higher than ADC thread */
 		0,
 		K_NO_WAIT
 	);
@@ -278,7 +286,11 @@ int usb_send_command(struct command_message_t *msg) {
 	size_t msg_size = 4 + msg->length + 1; /* prefix + length + id + command + data + crc */
 	uint8_t *msg_bytes = (uint8_t *)msg;
 
-	/* Send the message */
+	/* Send the message byte by byte
+	 * Note: uart_poll_out blocks until the byte is sent, which can cause delays
+	 * if the USB buffer is full. However, this ensures data integrity.
+	 * For high-speed applications, consider using uart_tx() with callbacks.
+	 */
 	for (size_t i = 0; i < msg_size; i++) {
 		uart_poll_out(uart_dev, msg_bytes[i]);
 	}
@@ -294,7 +306,12 @@ int usb_enqueue_adc_message(struct command_message_t *msg) {
 	int ret = k_msgq_put(&adc_msg_queue, msg, K_NO_WAIT);
 	if (ret != 0) {
 		if (ret == -EAGAIN) {
-			LOG_WRN("ADC message queue full, dropping message");
+			adc_msg_dropped_count++;
+			/* Only log warning every 10th dropped message to avoid log spam */
+			if (adc_msg_dropped_count % 10 == 1) {
+				LOG_WRN("ADC message queue full, dropped %u messages (sent: %u)",
+					adc_msg_dropped_count, adc_msg_sent_count);
+			}
 		} else {
 			LOG_ERR("Failed to enqueue ADC message: %d", ret);
 		}

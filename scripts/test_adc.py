@@ -17,16 +17,18 @@ import struct
 import sys
 import time
 from datetime import datetime
+from parse_header import get_message_constants
 
-# Command message constants
-PREFIX = 0x69
-ID = 0x00
-LEGS_ADC_COMMAND = 19  # LEGS_ADC command enum value
-SET_MODE_COMMAND = 29  # SET_MODE command enum value
+# Get constants from header file
+_constants = get_message_constants()
+PREFIX = _constants['PREFIX']
+ID = _constants['ID']
+LEGS_ADC_COMMAND = _constants['commands'].get('LEGS_ADC', 19)
+SET_MODE_COMMAND = _constants['commands'].get('SET_MODE', 29)
 
-# Mode values
-MODE_IDLE = 1
-MODE_DELTA_POSITION = 2
+# Mode values from header file
+MODE_IDLE = _constants['modes'].get('MODE_IDLE', 1)
+MODE_DELTA_POSITION = _constants['modes'].get('MODE_DELTA_POSITION', 2)
 
 def calculate_crc(prefix, length, id_val, command, data_bytes):
     """
@@ -138,6 +140,11 @@ def main():
     try:
         with serial.Serial(serial_port, baud_rate, timeout=timeout) as ser:
             print(f"Connected to {serial_port}")
+            
+            # Flush any old data from the serial buffer
+            ser.reset_input_buffer()
+            time.sleep(0.1)  # Brief pause after flushing
+            
             print()
             
             # Optionally set mode to IDLE to ensure ADC thread is active
@@ -145,9 +152,16 @@ def main():
             message = create_set_mode_message(MODE_IDLE)
             ser.write(message)
             time.sleep(0.5)  # Wait for mode change
+            ser.reset_input_buffer()  # Flush any responses or old data
             print("Mode set to IDLE")
-            print()
             
+            # Final flush and delay to ensure settings are applied and old data is cleared
+            print("Flushing serial buffer and waiting for settings to take effect...")
+            time.sleep(0.5)  # Give device time to apply settings
+            ser.reset_input_buffer()  # Final flush before starting to read
+            time.sleep(0.2)  # Brief pause after final flush
+            
+            print()
             print("Listening for ADC messages (LEGS_ADC)...")
             print("Press Ctrl+C to stop")
             print()

@@ -4,3 +4,5 @@ build/
 reference/
 notes.md
 tmp/
+__pycache__/
+logs/

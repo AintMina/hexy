@@ -54,7 +54,7 @@ bool adc_thread_is_enabled(void);
  * 
  * Sets the time interval between ADC readings in milliseconds.
  * 
- * @param interval_ms Reading interval in milliseconds (minimum 10ms)
+ * @param interval_ms Reading interval in milliseconds (minimum 1ms)
  * @return 0 on success, negative error code on failure
  */
 int adc_thread_set_interval(uint32_t interval_ms);
@@ -65,6 +65,24 @@ int adc_thread_set_interval(uint32_t interval_ms);
  * @return Current reading interval in milliseconds
  */
 uint32_t adc_thread_get_interval(void);
+
+/**
+ * @brief Set the ADC averaging count
+ * 
+ * Sets the number of samples to average for each ADC reading.
+ * Higher values provide better noise reduction but take longer to read.
+ * 
+ * @param count Number of samples to average (1-255, default: 1)
+ * @return 0 on success, negative error code on failure
+ */
+int adc_thread_set_average_count(uint8_t count);
+
+/**
+ * @brief Get the ADC averaging count
+ * 
+ * @return Current averaging count (number of samples averaged)
+ */
+uint8_t adc_thread_get_average_count(void);
 
 #endif /* ADC_THREAD_H */
 

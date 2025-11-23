@@ -50,12 +50,6 @@ enum commands_e {
     JOINTS_LEG_5,
     JOINTS_LEG_6,
     LEGS_ADC,
-    LEG_1_ADC,
-    LEG_2_ADC,
-    LEG_3_ADC,
-    LEG_4_ADC,
-    LEG_5_ADC,
-    LEG_6_ADC,
     LEDS,
     VOLTAGE,
     CURRENT,
@@ -70,6 +64,8 @@ enum commands_e {
     SET_LEG_SERVO_OFFSETS,
     GET_LEG_SERVO_SETTINGS,
     SAVE_SERVO_SETTINGS,
+    SET_ADC_INTERVAL,
+    SET_ADC_AVERAGE_COUNT,
     COMMAND_ENUM_SIZE,
 };
 

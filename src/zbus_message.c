@@ -102,3 +102,21 @@ ZBUS_CHAN_DEFINE(
 	ZBUS_MSG_INIT(.leg_num = 0, .offsets = {0.0f, 0.0f, 0.0f})
 );
 
+ZBUS_CHAN_DEFINE(
+	set_adc_interval_chan,
+	struct set_adc_interval_message,
+	NULL,
+	NULL,
+	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
+	ZBUS_MSG_INIT(.interval_ms = 10)
+);
+
+ZBUS_CHAN_DEFINE(
+	set_adc_average_count_chan,
+	struct set_adc_average_count_message,
+	NULL,
+	NULL,
+	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
+	ZBUS_MSG_INIT(.count = 1)
+);
+

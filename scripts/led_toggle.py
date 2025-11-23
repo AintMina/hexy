@@ -8,11 +8,13 @@ import serial
 import struct
 import time
 import sys
+from parse_header import get_message_constants
 
-# Command message constants
-PREFIX = 0x69
-ID = 0x00
-LEDS_COMMAND = 19  # LEDS command enum value (52 in decimal)
+# Get constants from header file
+_constants = get_message_constants()
+PREFIX = _constants['PREFIX']
+ID = _constants['ID']
+LEDS_COMMAND = _constants['commands'].get('LEDS', 19)
 
 def calculate_crc(prefix, length, id_val, command, data_bytes):
     """

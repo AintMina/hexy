@@ -30,7 +30,8 @@ static k_tid_t adc_thread_id = NULL;
 
 /* Thread state */
 static bool adc_thread_enabled = false;
-static uint32_t adc_interval_ms = 1000; /* Default 1000ms interval */
+static uint32_t adc_interval_ms = 1; /* Default 10ms interval */
+static uint8_t adc_average_count = 1; /* Default 1 sample (no averaging) */
 static struct k_mutex adc_state_mutex;
 
 /* Number of ADC channels */
@@ -50,8 +51,7 @@ static const struct adc_dt_spec adc3_spec = ADC_DT_SPEC_GET_BY_IDX(ZEPHYR_USER_N
  * 
  * This thread reads ADC2 periodically when enabled.
  */
-static void adc_thread_entry(void *p1, void *p2, void *p3)
-{
+static void adc_thread_entry(void *p1, void *p2, void *p3) {
 	ARG_UNUSED(p1);
 	ARG_UNUSED(p2);
 	ARG_UNUSED(p3);
@@ -76,72 +76,105 @@ static void adc_thread_entry(void *p1, void *p2, void *p3)
 		uint32_t interval = adc_interval_ms;
 		k_mutex_unlock(&adc_state_mutex);
 
-		if (enabled) {
-			/* Read all 18 channels */
-			for (uint8_t ch = 0; ch < NUM_ADC_CHANNELS; ch++) {
-				int ret = 0;
-				const struct adc_dt_spec *adc_spec = NULL;
+		if (!enabled) {
+			/* Thread disabled, exit loop to terminate thread */
+			break;
+		}
 
-				if (ch < NUM_MUX_CHANNELS) {
-					/* Channels 0-15: Use mux to select channel, read from adc2 */
-					ret = mux_select_channel(ch);
-					if (ret != 0) {
-						LOG_ERR("Failed to select mux channel %d: %d", ch, ret);
-						adc_values[ch] = 0;
-						continue;
-					}
-					/* Small delay for mux to settle */
-					k_usleep(100);
-					adc_spec = &adc2_spec;
-				} else if (ch == 16) {
-					/* Channel 16: Read directly from adc1 */
-					adc_spec = &adc1_spec;
-				} else if (ch == 17) {
-					/* Channel 17: Read directly from adc3 */
-					adc_spec = &adc3_spec;
+		/* Get timestamp at the START of the reading cycle for accurate interval measurement */
+		uint32_t timestamp = k_uptime_get_32();
+		uint32_t work_start_time = timestamp;
+
+		/* Get averaging count */
+		uint8_t average_count = 1;
+		k_mutex_lock(&adc_state_mutex, K_FOREVER);
+		average_count = adc_average_count;
+		k_mutex_unlock(&adc_state_mutex);
+
+		/* Read all 18 channels */
+		for (uint8_t ch = 0; ch < NUM_ADC_CHANNELS; ch++) {
+			int ret = 0;
+			const struct adc_dt_spec *adc_spec = NULL;
+
+			if (ch < NUM_MUX_CHANNELS) {
+				/* Channels 0-15: Use mux to select channel, read from adc2 */
+				ret = mux_select_channel(ch);
+				if (ret != 0) {
+					LOG_ERR("Failed to select mux channel %d: %d", ch, ret);
+					adc_values[ch] = 0;
+					continue;
 				}
+				/* Small delay for mux to settle */
+				k_usleep(100);
+				adc_spec = &adc2_spec;
+			} else if (ch == 16) {
+				/* Channel 16: Read directly from adc1 */
+				adc_spec = &adc1_spec;
+			} else if (ch == 17) {
+				/* Channel 17: Read directly from adc3 */
+				adc_spec = &adc3_spec;
+			}
 
-				/* Initialize sequence for this channel */
-				(void)adc_sequence_init_dt(adc_spec, &sequence);
+			/* Initialize sequence for this channel */
+			(void)adc_sequence_init_dt(adc_spec, &sequence);
 
-				/* Read ADC */
+			/* Read ADC with averaging */
+			int32_t sum = 0;
+			uint8_t valid_samples = 0;
+			for (uint8_t sample = 0; sample < average_count; sample++) {
 				ret = adc_read_dt(adc_spec, &sequence);
 				if (ret == 0) {
-					/* Store raw 16-bit value (12-bit ADC resolution fits in 16-bit) */
-					adc_values[ch] = adc_buffer;
+					sum += (int32_t)adc_buffer;
+					valid_samples++;
 				} else {
-					LOG_ERR("Failed to read ADC channel %d: %d", ch, ret);
-					adc_values[ch] = 0;
+					LOG_ERR("Failed to read ADC channel %d (sample %d): %d", ch, sample, ret);
 				}
 			}
 
-			/* Create message with timestamp and all values */
-			struct command_message_t adc_msg;
-			uint8_t data[40];
-			
-			/* Get timestamp in milliseconds */
-			uint32_t timestamp = k_uptime_get_32();
-			
-			/* Pack data: timestamp (4 bytes) + 18 values (2 bytes each) = 40 bytes total */
-			memcpy(&data[0], &timestamp, sizeof(uint32_t));
-			
-			/* Pack all 18 values (36 bytes) as 16-bit values */
-			for (uint8_t i = 0; i < NUM_ADC_CHANNELS; i++) {
-				memcpy(&data[4 + i * 2], &adc_values[i], sizeof(int16_t));
-			}
-			
-			/* Create message: 4 bytes timestamp + 36 bytes (18 values * 2) = 40 bytes */
-			command_create_message(&adc_msg, 4 + (NUM_ADC_CHANNELS * 2), LEGS_ADC, data);
-			
-			/* Enqueue message to USB writer thread */
-			int ret = usb_enqueue_adc_message(&adc_msg);
-			if (ret != 0) {
-				LOG_WRN("Failed to enqueue ADC message: %d", ret);
+			if (valid_samples > 0) {
+				/* Calculate average and store as 16-bit value */
+				adc_values[ch] = (int16_t)(sum / valid_samples);
+			} else {
+				LOG_ERR("No valid samples for ADC channel %d", ch);
+				adc_values[ch] = 0;
 			}
 		}
 
-		/* Sleep for the configured interval */
-		k_msleep(interval);
+		/* Create message with timestamp and all values */
+		struct command_message_t adc_msg;
+		uint8_t data[40];
+		
+		/* Pack data: timestamp (4 bytes) + 18 values (2 bytes each) = 40 bytes total */
+		/* Note: timestamp was taken at the start of the cycle for accurate interval measurement */
+		memcpy(&data[0], &timestamp, sizeof(uint32_t));
+		
+		/* Pack all 18 values (36 bytes) as 16-bit values */
+		for (uint8_t i = 0; i < NUM_ADC_CHANNELS; i++) {
+			memcpy(&data[4 + i * 2], &adc_values[i], sizeof(int16_t));
+		}
+		
+		/* Create message: 4 bytes timestamp + 36 bytes (18 values * 2) = 40 bytes */
+		command_create_message(&adc_msg, 4 + (NUM_ADC_CHANNELS * 2), LEGS_ADC, data);
+		
+		/* Enqueue message to USB writer thread */
+		int ret = usb_enqueue_adc_message(&adc_msg);
+		if (ret != 0) {
+			LOG_WRN("Failed to enqueue ADC message: %d", ret);
+		}
+
+		/* Calculate how long the work took and adjust sleep to maintain exact interval */
+		uint32_t work_end_time = k_uptime_get_32();
+		uint32_t work_time_ms = work_end_time - work_start_time;
+		
+		/* Sleep for (interval - work_time) to maintain exact interval between timestamps */
+		/* If work_time >= interval, sleep for at least 1ms to avoid busy-waiting */
+		if (work_time_ms < interval) {
+			k_msleep(interval - work_time_ms);
+		} else {
+			/* Work took longer than interval, sleep minimum 1ms */
+			LOG_WRN("ADC work time (%u ms) exceeded interval (%u ms)", work_time_ms, interval);
+			k_msleep(1);
+		}
 	}
 }
 
@@ -150,8 +183,7 @@ static void adc_thread_entry(void *p1, void *p2, void *p3)
  * 
  * This function creates the thread and registers it with the mode handler.
  */
-static int adc_thread_create(void)
-{
+static int adc_thread_create(void) {
 	if (adc_thread_id != NULL) {
 		LOG_WRN("ADC thread already exists");
 		return 0;
@@ -192,8 +224,7 @@ static int adc_thread_create(void)
  * 
  * When mode changes, recreate the thread if needed.
  */
-static void mode_change_handler(const struct zbus_channel *chan)
-{
+static void mode_change_handler(const struct zbus_channel *chan) {
 	const struct set_mode_message *msg;
 
 	msg = zbus_chan_const_msg(chan);
@@ -227,11 +258,58 @@ static void mode_change_handler(const struct zbus_channel *chan)
 	}
 }
 
+/**
+ * @brief ZBUS listener for ADC interval changes
+ * 
+ * Updates the ADC reading interval when a SET_ADC_INTERVAL message is received.
+ */
+static void adc_interval_change_handler(const struct zbus_channel *chan) {
+	const struct set_adc_interval_message *msg;
+
+	msg = zbus_chan_const_msg(chan);
+	if (msg == NULL) {
+		return;
+	}
+
+	int ret = adc_thread_set_interval(msg->interval_ms);
+	if (ret != 0) {
+		LOG_ERR("Failed to set ADC interval to %u ms: %d", msg->interval_ms, ret);
+	} else {
+		LOG_INF("ADC interval updated to %u ms", msg->interval_ms);
+	}
+}
+
+/**
+ * @brief ZBUS listener for ADC average count changes
+ * 
+ * Updates the ADC averaging count when a SET_ADC_AVERAGE_COUNT message is received.
+ */
+static void adc_average_count_change_handler(const struct zbus_channel *chan) {
+	const struct set_adc_average_count_message *msg;
+
+	msg = zbus_chan_const_msg(chan);
+	if (msg == NULL) {
+		return;
+	}
+
+	int ret = adc_thread_set_average_count(msg->count);
+	if (ret != 0) {
+		LOG_ERR("Failed to set ADC average count to %u: %d", msg->count, ret);
+	} else {
+		LOG_INF("ADC average count updated to %u samples", msg->count);
+	}
+}
+
 /* ZBUS listener for mode changes */
 ZBUS_LISTENER_DEFINE(adc_mode_change_listener, mode_change_handler);
 
-int adc_thread_init(void)
-{
+/* ZBUS listener for ADC interval changes */
+ZBUS_LISTENER_DEFINE(adc_interval_change_listener, adc_interval_change_handler);
+
+/* ZBUS listener for ADC average count changes */
+ZBUS_LISTENER_DEFINE(adc_average_count_change_listener, adc_average_count_change_handler);
+
+int adc_thread_init(void) {
 	int ret;
 
 	/* Initialize mutex */
@@ -289,6 +367,20 @@ int adc_thread_init(void)
 		return ret;
 	}
 
+	/* Add listener to ADC interval change channel */
+	ret = zbus_chan_add_obs(&set_adc_interval_chan, &adc_interval_change_listener, K_MSEC(200));
+	if (ret != 0) {
+		LOG_ERR("Failed to add ADC interval change listener: %d", ret);
+		return ret;
+	}
+
+	/* Add listener to ADC average count change channel */
+	ret = zbus_chan_add_obs(&set_adc_average_count_chan, &adc_average_count_change_listener, K_MSEC(200));
+	if (ret != 0) {
+		LOG_ERR("Failed to add ADC average count change listener: %d", ret);
+		return ret;
+	}
+
 	/* Check initial mode and create thread if needed */
 	enum mode_e initial_mode = get_mode();
 	if (initial_mode != MODE_SLEEP && initial_mode != MODE_IDLE) {
@@ -303,85 +395,76 @@ int adc_thread_init(void)
 	return 0;
 }
 
-int adc_thread_enable(void)
-{
-	int ret = k_mutex_lock(&adc_state_mutex, K_FOREVER);
-	if (ret != 0) {
-		LOG_ERR("Failed to acquire ADC state mutex: %d", ret);
-		return ret;
-	}
-
-	if (!adc_thread_enabled) {
-		adc_thread_enabled = true;
-		LOG_INF("ADC thread enabled");
-	}
-
+int adc_thread_enable(void) {
+	k_mutex_lock(&adc_state_mutex, K_FOREVER);
+	adc_thread_enabled = true;
 	k_mutex_unlock(&adc_state_mutex);
+	
+	/* Create thread if it doesn't exist */
+	if (adc_thread_id == NULL) {
+		return adc_thread_create();
+	}
+	
 	return 0;
 }
 
-int adc_thread_disable(void)
-{
-	int ret = k_mutex_lock(&adc_state_mutex, K_FOREVER);
-	if (ret != 0) {
-		LOG_ERR("Failed to acquire ADC state mutex: %d", ret);
-		return ret;
-	}
-
-	if (adc_thread_enabled) {
-		adc_thread_enabled = false;
-		LOG_INF("ADC thread disabled");
-	}
-
+int adc_thread_disable(void) {
+	k_mutex_lock(&adc_state_mutex, K_FOREVER);
+	adc_thread_enabled = false;
 	k_mutex_unlock(&adc_state_mutex);
+	
 	return 0;
 }
 
-bool adc_thread_is_enabled(void)
-{
+bool adc_thread_is_enabled(void) {
 	bool enabled;
-	int ret = k_mutex_lock(&adc_state_mutex, K_FOREVER);
-	if (ret != 0) {
-		LOG_ERR("Failed to acquire ADC state mutex: %d", ret);
-		return false;
-	}
-
+	k_mutex_lock(&adc_state_mutex, K_FOREVER);
 	enabled = adc_thread_enabled;
 	k_mutex_unlock(&adc_state_mutex);
 	return enabled;
 }
 
-int adc_thread_set_interval(uint32_t interval_ms)
-{
-	if (interval_ms < 10) {
-		LOG_ERR("Interval too small: %u ms (minimum 10ms)", interval_ms);
+int adc_thread_set_interval(uint32_t interval_ms) {
+	if (interval_ms < 1) {
+		LOG_ERR("Interval too small: %u ms (minimum 1ms)", interval_ms);
 		return -EINVAL;
 	}
 
-	int ret = k_mutex_lock(&adc_state_mutex, K_FOREVER);
-	if (ret != 0) {
-		LOG_ERR("Failed to acquire ADC state mutex: %d", ret);
-		return ret;
-	}
-
+	k_mutex_lock(&adc_state_mutex, K_FOREVER);
 	adc_interval_ms = interval_ms;
-	LOG_INF("ADC reading interval set to %u ms", interval_ms);
-
 	k_mutex_unlock(&adc_state_mutex);
 	return 0;
 }
 
-uint32_t adc_thread_get_interval(void)
-{
+uint32_t adc_thread_get_interval(void) {
 	uint32_t interval;
-	int ret = k_mutex_lock(&adc_state_mutex, K_FOREVER);
-	if (ret != 0) {
-		LOG_ERR("Failed to acquire ADC state mutex: %d", ret);
-		return 0;
-	}
-
+	k_mutex_lock(&adc_state_mutex, K_FOREVER);
 	interval = adc_interval_ms;
 	k_mutex_unlock(&adc_state_mutex);
 	return interval;
+}
+
+int adc_thread_set_average_count(uint8_t count) {
+	if (count < 1) {
+		LOG_ERR("Average count too small: %u (minimum 1)", count);
+		return -EINVAL;
+	}
+	if (count > 255) {
+		LOG_ERR("Average count too large: %u (maximum 255)", count);
+		return -EINVAL;
+	}
+
+	k_mutex_lock(&adc_state_mutex, K_FOREVER);
+	adc_average_count = count;
+	k_mutex_unlock(&adc_state_mutex);
+	return 0;
+}
+
+uint8_t adc_thread_get_average_count(void) {
+	uint8_t count;
+	k_mutex_lock(&adc_state_mutex, K_FOREVER);
+	count = adc_average_count;
+	k_mutex_unlock(&adc_state_mutex);
+	return count;
 }
 

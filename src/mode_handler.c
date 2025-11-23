@@ -46,6 +46,14 @@ static int set_mode(enum mode_e new_mode)
 	}
 
 	enum mode_e old_mode = current_mode;
+	
+	/* If mode hasn't changed, skip thread management */
+	if (old_mode == new_mode) {
+		LOG_DBG("Mode unchanged: %d (skipping thread management)", new_mode);
+		k_mutex_unlock(&mode_mutex);
+		return 0;
+	}
+	
 	current_mode = new_mode;
 
 	LOG_INF("Mode change: %d -> %d", old_mode, new_mode);

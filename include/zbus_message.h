@@ -66,6 +66,16 @@ struct save_servo_settings_message {
 	uint8_t dummy;  /* Empty structs not allowed, use dummy field */
 };
 
+/* SET_ADC_INTERVAL command message */
+struct set_adc_interval_message {
+	uint32_t interval_ms;  /* ADC reading interval in milliseconds */
+};
+
+/* SET_ADC_AVERAGE_COUNT command message */
+struct set_adc_average_count_message {
+	uint8_t count;  /* Number of samples to average (1-255) */
+};
+
 /* ZBUS channel declarations */
 /* Channel definitions are in src/zbus_message.c */
 ZBUS_CHAN_DECLARE(
@@ -79,7 +89,9 @@ ZBUS_CHAN_DECLARE(
 	current_request_chan,
 	current_response_chan,
 	get_leg_servo_settings_request_chan,
-	get_leg_servo_settings_response_chan
+	get_leg_servo_settings_response_chan,
+	set_adc_interval_chan,
+	set_adc_average_count_chan
 );
 
 #endif /* ZBUS_MESSAGE_H */
