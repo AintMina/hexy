@@ -120,3 +120,30 @@ ZBUS_CHAN_DEFINE(
 	ZBUS_MSG_INIT(.count = 1)
 );
 
+ZBUS_CHAN_DEFINE(
+	adc_data_chan,
+	struct adc_data_message,
+	NULL,
+	NULL,
+	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
+	ZBUS_MSG_INIT(.timestamp_ms = 0, .values = {0})
+);
+
+ZBUS_CHAN_DEFINE(
+	set_adc_usb_log_chan,
+	struct set_adc_usb_log_message,
+	NULL,
+	NULL,
+	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
+	ZBUS_MSG_INIT(.enable = false)  /* Default: USB logging disabled to prevent spam */
+);
+
+ZBUS_CHAN_DEFINE(
+	usb_output_chan,
+	struct usb_output_message,
+	NULL,
+	NULL,
+	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
+	ZBUS_MSG_INIT(.cmd_msg = {.prefix = PREFIX, .length = 0, .id = ID, .command = COMMAND_ERROR, .data = {0}, .crc = 0})  /* Initial: valid but no-op message (COMMAND_ERROR with length 0) */
+);
+

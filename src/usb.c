@@ -1,5 +1,7 @@
 #include "usb.h"
 #include "command_handler.h"
+#include "command_message.h"
+#include "zbus_message.h"
 
 #include <usbd_init.h>
 #include <stdio.h>
@@ -10,6 +12,7 @@
 #include <zephyr/sys/ring_buffer.h>
 #include <zephyr/usb/usbd.h>
 #include <zephyr/logging/log.h>
+#include <zephyr/zbus/zbus.h>
 
 LOG_MODULE_REGISTER(usb_comm, LOG_LEVEL_INF);
 
@@ -17,19 +20,13 @@ const struct device *const uart_dev = DEVICE_DT_GET_ONE(zephyr_cdc_acm_uart);
 
 #define RING_BUF_SIZE 1024
 #define RX_BUF_SIZE 256
-/* Increase queue size to handle bursts: 100 messages = ~1 second at 10ms interval */
-#define ADC_MSG_QUEUE_SIZE 100
 
 static uint8_t ring_buffer[RING_BUF_SIZE];
 static struct ring_buf ringbuf;
 static bool rx_throttled;
 static struct usbd_context *usbd;
 
-/* Thread-safe message queue for ADC messages */
-K_MSGQ_DEFINE(adc_msg_queue, sizeof(struct command_message_t), ADC_MSG_QUEUE_SIZE, 4);
-
-/* Statistics for dropped messages */
-static uint32_t adc_msg_dropped_count = 0;
+/* Statistics for sent messages */
 static uint32_t adc_msg_sent_count = 0;
 
 /* Mutex for thread-safe USB sending */
@@ -182,43 +179,38 @@ static void interrupt_handler(const struct device *dev, void *user_data) {
 	}
 }
 
-/* USB writer thread stack and control block */
-#define USB_WRITER_STACK_SIZE 1024
-K_THREAD_STACK_DEFINE(usb_writer_stack, USB_WRITER_STACK_SIZE);
-static struct k_thread usb_writer_thread_data;
-static k_tid_t usb_writer_thread_id = NULL;
-
 /**
- * @brief USB writer thread entry point
+ * @brief ZBUS listener callback for USB output messages
  * 
- * This thread processes ADC messages from the queue and sends them over USB.
+ * This listener is called automatically when a message is published to usb_output_chan.
+ * It sends the message over USB. Any thread can publish to usb_output_chan to send data over USB.
  */
-static void usb_writer_thread_entry(void *p1, void *p2, void *p3)
-{
-	ARG_UNUSED(p1);
-	ARG_UNUSED(p2);
-	ARG_UNUSED(p3);
+static void usb_output_zbus_handler(const struct zbus_channel *chan) {
+	const struct usb_output_message *msg;
+	int ret;
 
-	LOG_INF("USB writer thread started");
+	/* Get message directly from channel (listener callback receives message) */
+	msg = zbus_chan_const_msg(chan);
+	if (msg == NULL) {
+		LOG_ERR("Failed to get USB output message from channel");
+		return;
+	}
 
-	struct command_message_t msg;
-
-	while (1) {
-		/* Wait for a message from the queue */
-		if (k_msgq_get(&adc_msg_queue, &msg, K_FOREVER) == 0) {
-			/* Send the message over USB (usb_send_command is thread-safe) */
-			int ret = usb_send_command(&msg);
-			if (ret == 0) {
-				adc_msg_sent_count++;
-			} else {
-				LOG_ERR("Failed to send ADC message: %d", ret);
-			}
-		}
+	/* Send the message over USB (usb_send_command is thread-safe) */
+	ret = usb_send_command(&msg->cmd_msg);
+	if (ret != 0) {
+		LOG_ERR("Failed to send USB message: %d", ret);
+	} else {
+		adc_msg_sent_count++;
 	}
 }
 
+/* ZBUS listener for USB output channel */
+ZBUS_LISTENER_DEFINE(usb_output_listener, usb_output_zbus_handler);
+
 int usb_init(void) {
 	int err;
+	int ret;
 
 	while (!device_is_ready(uart_dev)) {
 		k_msleep(100);
@@ -241,25 +233,14 @@ int usb_init(void) {
 	/* Enable rx interrupts */
 	uart_irq_rx_enable(uart_dev);
 
-	/* Create USB writer thread */
-	/* Priority 7 (higher than ADC thread priority 6) to ensure USB sending doesn't get starved */
-	usb_writer_thread_id = k_thread_create(
-		&usb_writer_thread_data,
-		usb_writer_stack,
-		K_THREAD_STACK_SIZEOF(usb_writer_stack),
-		usb_writer_thread_entry,
-		NULL, NULL, NULL,
-		7,  /* Priority 7 - higher than ADC thread */
-		0,
-		K_NO_WAIT
-	);
-
-	if (usb_writer_thread_id == NULL) {
-		LOG_ERR("Failed to create USB writer thread");
-		return -ENOMEM;
+	/* Add USB output listener to channel */
+	ret = zbus_chan_add_obs(&usb_output_chan, &usb_output_listener, K_MSEC(200));
+	if (ret != 0) {
+		LOG_ERR("Failed to add USB output listener: %d", ret);
+		return ret;
 	}
 
-	LOG_INF("USB writer thread created");
+	LOG_INF("USB output listener registered");
 
 	return 0;
 }
@@ -302,20 +283,9 @@ int usb_send_command(struct command_message_t *msg) {
 }
 
 int usb_enqueue_adc_message(struct command_message_t *msg) {
-	/* Try to put message in queue (non-blocking) */
-	int ret = k_msgq_put(&adc_msg_queue, msg, K_NO_WAIT);
-	if (ret != 0) {
-		if (ret == -EAGAIN) {
-			adc_msg_dropped_count++;
-			/* Only log warning every 10th dropped message to avoid log spam */
-			if (adc_msg_dropped_count % 10 == 1) {
-				LOG_WRN("ADC message queue full, dropped %u messages (sent: %u)",
-					adc_msg_dropped_count, adc_msg_sent_count);
-			}
-		} else {
-			LOG_ERR("Failed to enqueue ADC message: %d", ret);
-		}
-		return ret;
-	}
+	/* Deprecated: ADC messages now use zbus instead of message queue */
+	/* This function is kept for backward compatibility but does nothing */
+	ARG_UNUSED(msg);
+	LOG_WRN("usb_enqueue_adc_message is deprecated, use zbus adc_data_chan instead");
 	return 0;
 }

@@ -66,6 +66,7 @@ enum commands_e {
     SAVE_SERVO_SETTINGS,
     SET_ADC_INTERVAL,
     SET_ADC_AVERAGE_COUNT,
+    SET_ADC_USB_LOG,
     COMMAND_ENUM_SIZE,
 };
 

@@ -1,7 +1,6 @@
 #include "adc_thread.h"
 #include "mode_handler.h"
 #include "zbus_message.h"
-#include "usb.h"
 #include "command_message.h"
 #include "mux.h"
 
@@ -31,12 +30,12 @@ static k_tid_t adc_thread_id = NULL;
 
 /* Thread state */
 static bool adc_thread_enabled = false;
-static uint32_t adc_interval_ms = 100; /* Default 100ms interval */
+static uint32_t adc_interval_ms = 1000; /* Default 1000ms interval */
 static uint8_t adc_average_count = 1; /* Default 1 sample (no averaging) */
+static bool adc_usb_log_enabled = false; /* Default: USB logging disabled to prevent spam */
 static struct k_mutex adc_state_mutex;
 
-/* Number of ADC channels */
-#define NUM_ADC_CHANNELS 18
+/* Number of mux channels (channels 0-15 use mux, channels 16-17 are direct) */
 #define NUM_MUX_CHANNELS 16
 
 static const struct adc_dt_spec adc2_spec = ADC_DT_SPEC_GET_BY_IDX(ZEPHYR_USER_NODE, 0);
@@ -53,8 +52,6 @@ static void adc_thread_entry(void *p1, void *p2, void *p3) {
 	ARG_UNUSED(p2);
 	ARG_UNUSED(p3);
 
-	LOG_INF("ADC thread started");
-
 	/* ADC buffer */
 	int16_t adc_buffer;
 	struct adc_sequence sequence = {
@@ -66,11 +63,16 @@ static void adc_thread_entry(void *p1, void *p2, void *p3) {
 	int16_t adc_values[NUM_ADC_CHANNELS];
 
 	while (1) {
-		/* Check if thread is enabled */
+		/* Get all state variables in a single mutex lock for efficiency */
 		bool enabled = false;
+		uint32_t interval = 100;
+		uint8_t average_count = 1;
+		bool usb_log_enabled = false;
 		k_mutex_lock(&adc_state_mutex, K_FOREVER);
 		enabled = adc_thread_enabled;
-		uint32_t interval = adc_interval_ms;
+		interval = adc_interval_ms;
+		average_count = adc_average_count;
+		usb_log_enabled = adc_usb_log_enabled;
 		k_mutex_unlock(&adc_state_mutex);
 
 		if (!enabled) {
@@ -82,15 +84,9 @@ static void adc_thread_entry(void *p1, void *p2, void *p3) {
 		uint32_t timestamp = k_uptime_get_32();
 		uint32_t work_start_time = timestamp;
 
-		/* Get averaging count */
-		uint8_t average_count = 1;
-		k_mutex_lock(&adc_state_mutex, K_FOREVER);
-		average_count = adc_average_count;
-		k_mutex_unlock(&adc_state_mutex);
-
 		/* Read all 18 channels */
 		for (uint8_t ch = 0; ch < NUM_ADC_CHANNELS; ch++) {
-			int ret = 0;
+			int ret;
 			const struct adc_dt_spec *adc_spec = NULL;
 
 			if (ch < NUM_MUX_CHANNELS) {
@@ -137,26 +133,35 @@ static void adc_thread_entry(void *p1, void *p2, void *p3) {
 			}
 		}
 
-		/* Create message with timestamp and all values */
-		struct command_message_t adc_msg;
-		uint8_t data[40];
-		
-		/* Pack data: timestamp (4 bytes) + 18 values (2 bytes each) = 40 bytes total */
-		/* Note: timestamp was taken at the start of the cycle for accurate interval measurement */
-		memcpy(&data[0], &timestamp, sizeof(uint32_t));
-		
-		/* Pack all 18 values (36 bytes) as 16-bit values */
+		/* Create and publish zbus message directly (no memcpy needed) */
+		struct adc_data_message adc_msg = {
+			.timestamp_ms = timestamp,
+		};
+		/* Copy values directly into message structure */
 		for (uint8_t i = 0; i < NUM_ADC_CHANNELS; i++) {
-			memcpy(&data[4 + i * 2], &adc_values[i], sizeof(int16_t));
+			adc_msg.values[i] = adc_values[i];
 		}
 		
-		/* Create message: 4 bytes timestamp + 36 bytes (18 values * 2) = 40 bytes */
-		command_create_message(&adc_msg, 4 + (NUM_ADC_CHANNELS * 2), LEGS_ADC, data);
-		
-		/* Enqueue message to USB writer thread */
-		int ret = usb_enqueue_adc_message(&adc_msg);
-		if (ret != 0) {
-			LOG_WRN("Failed to enqueue ADC message: %d", ret);
+		/* Always publish to adc_data_chan for internal use */
+		(void)zbus_chan_pub(&adc_data_chan, &adc_msg, K_NO_WAIT);
+
+		/* Conditionally publish to USB output channel if USB logging is enabled */
+		if (usb_log_enabled) {
+			/* Prepare USB output message - only allocate when needed */
+			struct usb_output_message usb_output_msg;
+			uint8_t data[40];
+			
+			/* Pack data: timestamp (4 bytes) + 18 values (2 bytes each) = 40 bytes total */
+			memcpy(&data[0], &timestamp, sizeof(uint32_t));
+			for (uint8_t i = 0; i < NUM_ADC_CHANNELS; i++) {
+				memcpy(&data[4 + i * 2], &adc_values[i], sizeof(int16_t));
+			}
+			
+			/* Create command message: 4 bytes timestamp + 36 bytes (18 values * 2) = 40 bytes */
+			command_create_message(&usb_output_msg.cmd_msg, 4 + (NUM_ADC_CHANNELS * 2), LEGS_ADC, data);
+			
+			/* Publish to USB output channel - command_create_message ensures valid message */
+			(void)zbus_chan_pub(&usb_output_chan, &usb_output_msg, K_NO_WAIT);
 		}
 
 		/* Calculate how long the work took and adjust sleep to maintain exact interval */
@@ -164,12 +169,9 @@ static void adc_thread_entry(void *p1, void *p2, void *p3) {
 		uint32_t work_time_ms = work_end_time - work_start_time;
 		
 		/* Sleep for (interval - work_time) to maintain exact interval between timestamps */
-		/* If work_time >= interval, sleep for at least 1ms to avoid busy-waiting */
 		if (work_time_ms < interval) {
 			k_msleep(interval - work_time_ms);
 		} else {
-			/* Work took longer than interval, sleep minimum 1ms */
-			LOG_WRN("ADC work time (%u ms) exceeded interval (%u ms)", work_time_ms, interval);
 			k_msleep(1);
 		}
 	}
@@ -182,7 +184,6 @@ static void adc_thread_entry(void *p1, void *p2, void *p3) {
  */
 static int adc_thread_create(void) {
 	if (adc_thread_id != NULL) {
-		LOG_WRN("ADC thread already exists");
 		return 0;
 	}
 
@@ -217,7 +218,6 @@ static int adc_thread_create(void) {
 		return ret;
 	}
 
-	LOG_INF("ADC thread created and registered");
 	return 0;
 }
 
@@ -239,23 +239,12 @@ static void mode_change_handler(const struct zbus_channel *chan) {
 	/* For active modes, ensure thread exists (recreate if it was aborted) */
 	if (new_mode != MODE_SLEEP) {
 		if (adc_thread_id == NULL) {
-			LOG_INF("Mode changed to %d, creating ADC thread", new_mode);
 			adc_thread_create();
-			/* Thread is already enabled in adc_thread_create() */
-		} else {
-			LOG_DBG("Mode changed to %d, thread will adapt", new_mode);
-			/* Ensure ADC is enabled for active modes */
-			if (!adc_thread_is_enabled()) {
-				adc_thread_enable();
-			}
+		} else if (!adc_thread_is_enabled()) {
+			adc_thread_enable();
 		}
-	} else {
-		/* For SLEEP mode, disable and clear thread reference */
-		if (adc_thread_id != NULL) {
-			adc_thread_disable();
-			adc_thread_id = NULL;
-			LOG_DBG("Mode changed to %d, thread disabled and reference cleared (will be aborted)", new_mode);
-		}
+	} else if (adc_thread_id != NULL) {
+		adc_thread_disable();
 	}
 }
 
@@ -275,8 +264,6 @@ static void adc_interval_change_handler(const struct zbus_channel *chan) {
 	int ret = adc_thread_set_interval(msg->interval_ms);
 	if (ret != 0) {
 		LOG_ERR("Failed to set ADC interval to %u ms: %d", msg->interval_ms, ret);
-	} else {
-		LOG_INF("ADC interval updated to %u ms", msg->interval_ms);
 	}
 }
 
@@ -296,8 +283,25 @@ static void adc_average_count_change_handler(const struct zbus_channel *chan) {
 	int ret = adc_thread_set_average_count(msg->count);
 	if (ret != 0) {
 		LOG_ERR("Failed to set ADC average count to %u: %d", msg->count, ret);
-	} else {
-		LOG_INF("ADC average count updated to %u samples", msg->count);
+	}
+}
+
+/**
+ * @brief ZBUS listener for ADC USB log changes
+ * 
+ * Updates the ADC USB logging setting when a SET_ADC_USB_LOG message is received.
+ */
+static void adc_usb_log_change_handler(const struct zbus_channel *chan) {
+	const struct set_adc_usb_log_message *msg;
+
+	msg = zbus_chan_const_msg(chan);
+	if (msg == NULL) {
+		return;
+	}
+
+	int ret = adc_thread_set_usb_log(msg->enable);
+	if (ret != 0) {
+		LOG_ERR("Failed to set ADC USB log to %d: %d", msg->enable, ret);
 	}
 }
 
@@ -309,6 +313,9 @@ ZBUS_LISTENER_DEFINE(adc_interval_change_listener, adc_interval_change_handler);
 
 /* ZBUS listener for ADC average count changes */
 ZBUS_LISTENER_DEFINE(adc_average_count_change_listener, adc_average_count_change_handler);
+
+/* ZBUS listener for ADC USB log changes */
+ZBUS_LISTENER_DEFINE(adc_usb_log_change_listener, adc_usb_log_change_handler);
 
 int adc_thread_init(void) {
 	int ret;
@@ -382,6 +389,13 @@ int adc_thread_init(void) {
 		return ret;
 	}
 
+	/* Add listener to ADC USB log change channel */
+	ret = zbus_chan_add_obs(&set_adc_usb_log_chan, &adc_usb_log_change_listener, K_MSEC(200));
+	if (ret != 0) {
+		LOG_ERR("Failed to add ADC USB log change listener: %d", ret);
+		return ret;
+	}
+
 	/* Check initial mode and create thread if needed */
 	enum mode_e initial_mode = get_mode();
 	if (initial_mode != MODE_SLEEP && initial_mode != MODE_IDLE) {
@@ -393,7 +407,6 @@ int adc_thread_init(void) {
 		/* Thread is already enabled in adc_thread_create() */
 	}
 
-	LOG_INF("ADC thread module initialized");
 	return 0;
 }
 
@@ -421,7 +434,24 @@ int adc_thread_enable(void) {
 int adc_thread_disable(void) {
 	k_mutex_lock(&adc_state_mutex, K_FOREVER);
 	adc_thread_enabled = false;
+	uint32_t interval = adc_interval_ms;
 	k_mutex_unlock(&adc_state_mutex);
+	
+	/* Wait for thread to exit (it checks enabled flag and breaks from loop) */
+	/* Thread checks flag at start of each loop iteration, so wait up to 2x interval */
+	if (adc_thread_id != NULL) {
+		/* Wait up to 2x the current interval (with minimum 100ms, maximum 1 second) */
+		uint32_t wait_time_ms = (interval * 2);
+		if (wait_time_ms < 100) {
+			wait_time_ms = 100;
+		}
+		if (wait_time_ms > 1000) {
+			wait_time_ms = 1000;
+		}
+		k_msleep(wait_time_ms);
+		/* Clear thread ID after waiting - thread should have exited by now */
+		adc_thread_id = NULL;
+	}
 	
 	/* Suspend ADC devices to save power (if PM is enabled) */
 #if defined(CONFIG_PM_DEVICE) || defined(CONFIG_PM_DEVICE_RUNTIME)
@@ -483,5 +513,20 @@ uint8_t adc_thread_get_average_count(void) {
 	count = adc_average_count;
 	k_mutex_unlock(&adc_state_mutex);
 	return count;
+}
+
+int adc_thread_set_usb_log(bool enable) {
+	k_mutex_lock(&adc_state_mutex, K_FOREVER);
+	adc_usb_log_enabled = enable;
+	k_mutex_unlock(&adc_state_mutex);
+	return 0;
+}
+
+bool adc_thread_get_usb_log(void) {
+	bool enabled;
+	k_mutex_lock(&adc_state_mutex, K_FOREVER);
+	enabled = adc_usb_log_enabled;
+	k_mutex_unlock(&adc_state_mutex);
+	return enabled;
 }
 

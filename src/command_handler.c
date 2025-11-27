@@ -277,6 +277,22 @@ int command_handler_process(struct command_message_t *msg) {
 			break;
 		}
 
+		case SET_ADC_USB_LOG: {
+			if (msg->length >= 1) {
+				bool enable = msg->data[0] != 0;
+				
+				struct set_adc_usb_log_message usb_log_msg = {
+					.enable = enable
+				};
+				
+				zbus_chan_pub(&set_adc_usb_log_chan, &usb_log_msg, K_NO_WAIT);
+			} else {
+				LOG_WRN("SET_ADC_USB_LOG command received with insufficient data");
+				return -EINVAL;
+			}
+			break;
+		}
+
 		default: {
 			LOG_WRN("Unknown command received: %d", msg->command);
 			return -EINVAL;

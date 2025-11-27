@@ -84,5 +84,24 @@ int adc_thread_set_average_count(uint8_t count);
  */
 uint8_t adc_thread_get_average_count(void);
 
+/**
+ * @brief Set the ADC USB logging state
+ * 
+ * Enables or disables sending ADC data over USB. When enabled, ADC readings
+ * are published to the USB output channel. When disabled, ADC data is still
+ * available on the adc_data_chan but not sent over USB.
+ * 
+ * @param enable true to enable USB logging, false to disable
+ * @return 0 on success, negative error code on failure
+ */
+int adc_thread_set_usb_log(bool enable);
+
+/**
+ * @brief Get the ADC USB logging state
+ * 
+ * @return true if USB logging is enabled, false otherwise
+ */
+bool adc_thread_get_usb_log(void);
+
 #endif /* ADC_THREAD_H */
 

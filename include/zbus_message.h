@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+#include "command_message.h"
 /* ZBUS message definitions for commands starting from LEDS */
 
 /* LEDS command message */
@@ -76,6 +77,23 @@ struct set_adc_average_count_message {
 	uint8_t count;  /* Number of samples to average (1-255) */
 };
 
+/* ADC data message */
+#define NUM_ADC_CHANNELS 18
+struct adc_data_message {
+	uint32_t timestamp_ms;  /* Timestamp in milliseconds */
+	int16_t values[NUM_ADC_CHANNELS];  /* 18 ADC channel values */
+};
+
+/* USB output message - any thread can publish to this channel to send data over USB */
+struct usb_output_message {
+	struct command_message_t cmd_msg;  /* Command message to send over USB */
+};
+
+/* SET_ADC_USB_LOG command message */
+struct set_adc_usb_log_message {
+	bool enable;  /* Enable (true) or disable (false) ADC USB logging */
+};
+
 /* ZBUS channel declarations */
 /* Channel definitions are in src/zbus_message.c */
 ZBUS_CHAN_DECLARE(
@@ -91,7 +109,10 @@ ZBUS_CHAN_DECLARE(
 	get_leg_servo_settings_request_chan,
 	get_leg_servo_settings_response_chan,
 	set_adc_interval_chan,
-	set_adc_average_count_chan
+	set_adc_average_count_chan,
+	set_adc_usb_log_chan,
+	adc_data_chan,
+	usb_output_chan
 );
 
 #endif /* ZBUS_MESSAGE_H */

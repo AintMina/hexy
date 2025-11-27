@@ -3,7 +3,8 @@
 ADC Channel Logger
 Receives ADC readings from the servo2350 board and logs a single channel to CSV file
 
-The ADC thread automatically sends LEGS_ADC messages when enabled.
+The ADC thread automatically sends LEGS_ADC messages when enabled and USB logging is enabled.
+This script automatically enables ADC USB logging at the start.
 Make sure the robot is in an active mode (not SLEEP or IDLE) for ADC to work.
 
 Usage:
@@ -16,7 +17,7 @@ Usage:
         -o, --output FILE      Output CSV file (overrides default naming)
         -p, --port PORT        Serial port path (default: /dev/ttyACM0)
         -m, --mode MODE        Set mode before logging (default: 1 = MODE_IDLE)
-        -i, --interval MS      ADC reading interval in milliseconds (default: 10)
+        -i, --interval MS       ADC reading interval in milliseconds (default: 10)
         -a, --average COUNT    ADC averaging count (default: 1)
         --no-header            Don't set mode automatically
 """
@@ -39,6 +40,7 @@ LEGS_ADC_COMMAND = _constants['commands'].get('LEGS_ADC', 19)
 SET_MODE_COMMAND = _constants['commands'].get('SET_MODE', 29)
 SET_ADC_INTERVAL_COMMAND = _constants['commands'].get('SET_ADC_INTERVAL', 30)
 SET_ADC_AVERAGE_COUNT_COMMAND = _constants['commands'].get('SET_ADC_AVERAGE_COUNT', 31)
+SET_ADC_USB_LOG_COMMAND = _constants['commands'].get('SET_ADC_USB_LOG', 32)
 MODE_IDLE = _constants['modes'].get('MODE_IDLE', 1)
 
 def calculate_crc(prefix, length, id_val, command, data_bytes):
@@ -102,6 +104,44 @@ def create_set_adc_average_count_message(count):
                           length,
                           ID,
                           SET_ADC_AVERAGE_COUNT_COMMAND,
+                          data[0],
+                          crc)
+    
+    return message
+
+def create_set_adc_usb_log_message(enable):
+    """Create a SET_ADC_USB_LOG command message"""
+    length = 1  # One byte of data (enable flag: 0 = disable, non-zero = enable)
+    data = [1 if enable else 0]
+    
+    # Calculate CRC exactly like C code: prefix + length + id + command + data[0]
+    crc = calculate_crc(PREFIX, length, ID, SET_ADC_USB_LOG_COMMAND, data)
+    
+    # Build final message: prefix + length + id + command + data + crc
+    message = struct.pack('B B B B B B',
+                          PREFIX,
+                          length,
+                          ID,
+                          SET_ADC_USB_LOG_COMMAND,
+                          data[0],
+                          crc)
+    
+    return message
+
+def create_legs_adc_message(enable):
+    """Create a LEGS_ADC command message to enable/disable ADC thread"""
+    length = 1  # One byte of data (enable flag: 0 = disable, non-zero = enable)
+    data = [1 if enable else 0]
+    
+    # Calculate CRC exactly like C code: prefix + length + id + command + data[0]
+    crc = calculate_crc(PREFIX, length, ID, LEGS_ADC_COMMAND, data)
+    
+    # Build final message: prefix + length + id + command + data + crc
+    message = struct.pack('B B B B B B',
+                          PREFIX,
+                          length,
+                          ID,
+                          LEGS_ADC_COMMAND,
                           data[0],
                           crc)
     
@@ -257,6 +297,14 @@ def main():
             ser.reset_input_buffer()  # Flush any responses or old data
             print("ADC averaging configured")
             
+            # Enable ADC USB logging
+            print("Enabling ADC USB logging...")
+            message = create_set_adc_usb_log_message(True)
+            ser.write(message)
+            time.sleep(0.2)  # Wait for command to be processed
+            ser.reset_input_buffer()  # Flush any responses or old data
+            print("ADC USB logging enabled")
+            
             # Final flush and delay to ensure all settings are applied and old data is cleared
             print("Flushing serial buffer and waiting for settings to take effect...")
             time.sleep(0.5)  # Give device time to apply all settings
@@ -350,6 +398,25 @@ def main():
             
             finally:
                 csv_file.close()
+                
+                # Cleanup: Disable ADC thread and USB logging
+                print("\nCleaning up...")
+                try:
+                    # Disable ADC USB logging
+                    print("Disabling ADC USB logging...")
+                    message = create_set_adc_usb_log_message(False)
+                    ser.write(message)
+                    time.sleep(0.2)
+                    
+                    # Disable ADC thread
+                    print("Disabling ADC thread...")
+                    message = create_legs_adc_message(False)
+                    ser.write(message)
+                    time.sleep(0.2)
+                    
+                    print("Cleanup complete")
+                except Exception as e:
+                    print(f"Warning: Error during cleanup: {e}")
                 
     except serial.SerialException as e:
         print(f"Serial port error: {e}")
