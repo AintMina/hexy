@@ -4,7 +4,7 @@
 		{
 			"label": "build",
 			"type": "shell",
-			"command": "west build -p -b servo2350/rp2350b/m33",
+			"command": "west build -b servo2350/rp2350b/m33",
 			"options": {
 				"env": {
 					"ZEPHYR_BASE": "../sdk/zephyr",
