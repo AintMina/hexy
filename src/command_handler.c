@@ -3,6 +3,7 @@
 #include "usb.h"
 #include "zbus_message.h"
 #include "adc_thread.h"
+#include "servo_controller.h"
 
 #include <errno.h>
 #include <zephyr/kernel.h>
@@ -289,6 +290,33 @@ int command_handler_process(struct command_message_t *msg) {
 			} else {
 				LOG_WRN("SET_ADC_USB_LOG command received with insufficient data");
 				return -EINVAL;
+			}
+			break;
+		}
+
+		case ENABLE_SERVO_CONTROLLER: {
+			if (msg->length >= 1) {
+				bool enable = msg->data[0] != 0;
+				
+				struct ENABLE_SERVO_CONTROLLER_message servo_controller_msg = {
+					.enable = enable
+				};
+				
+				zbus_chan_pub(&ENABLE_SERVO_CONTROLLER_chan, &servo_controller_msg, K_NO_WAIT);
+				LOG_INF("ENABLE_SERVO_CONTROLLER command received: %s", enable ? "enable" : "disable");
+			} else {
+				/* No data provided - toggle current state */
+				if (servo_controller_is_enabled()) {
+					struct ENABLE_SERVO_CONTROLLER_message servo_controller_msg = {
+						.enable = false
+					};
+					zbus_chan_pub(&ENABLE_SERVO_CONTROLLER_chan, &servo_controller_msg, K_NO_WAIT);
+				} else {
+					struct ENABLE_SERVO_CONTROLLER_message servo_controller_msg = {
+						.enable = true
+					};
+					zbus_chan_pub(&ENABLE_SERVO_CONTROLLER_chan, &servo_controller_msg, K_NO_WAIT);
+				}
 			}
 			break;
 		}

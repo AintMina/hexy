@@ -267,8 +267,8 @@ adc0: &adc {
 
 &pwm {
     status = "okay";
-	pinctrl-0 = <&pwm_servo>;
-	pinctrl-names = "servo";
+	pinctrl-0 = <&pwm_default>;
+	pinctrl-names = "default";
 	divider-int-0 = <64>;
 };
 

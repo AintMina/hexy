@@ -139,6 +139,15 @@ ZBUS_CHAN_DEFINE(
 );
 
 ZBUS_CHAN_DEFINE(
+	ENABLE_SERVO_CONTROLLER_chan,
+	struct ENABLE_SERVO_CONTROLLER_message,
+	NULL,
+	NULL,
+	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
+	ZBUS_MSG_INIT(.enable = false)
+);
+
+ZBUS_CHAN_DEFINE(
 	usb_output_chan,
 	struct usb_output_message,
 	NULL,

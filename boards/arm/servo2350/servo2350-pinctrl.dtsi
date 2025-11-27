@@ -31,7 +31,7 @@
 		};
 	};
 
-	pwm_servo: pwm_servo {
+	pwm_default: pwm_default {
         group1 {
 			pinmux = <PWM_0A_P0>,
 					<PWM_0B_P1>,

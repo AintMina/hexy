@@ -94,6 +94,11 @@ struct set_adc_usb_log_message {
 	bool enable;  /* Enable (true) or disable (false) ADC USB logging */
 };
 
+/* ENABLE_SERVO_CONTROLLER command message */
+struct ENABLE_SERVO_CONTROLLER_message {
+	bool enable;  /* Enable (true) or disable (false) servo controller */
+};
+
 /* ZBUS channel declarations */
 /* Channel definitions are in src/zbus_message.c */
 ZBUS_CHAN_DECLARE(
@@ -111,6 +116,7 @@ ZBUS_CHAN_DECLARE(
 	set_adc_interval_chan,
 	set_adc_average_count_chan,
 	set_adc_usb_log_chan,
+	ENABLE_SERVO_CONTROLLER_chan,
 	adc_data_chan,
 	usb_output_chan
 );

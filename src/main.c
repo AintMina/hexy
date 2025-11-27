@@ -35,6 +35,7 @@ LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 #include "mode_handler.h"
 #include "test_led_blink.h"
 #include "adc_thread.h"
+#include "servo_controller.h"
 #include "zbus_message.h"
 
 #include <zephyr/zbus/zbus.h>
@@ -90,6 +91,15 @@ int main(void) {
 		/* Continue anyway - ADC thread is not critical */
 	} else {
 		LOG_INF("ADC thread module initialized");
+	}
+
+	/* Initialize servo controller module */
+	ret = servo_controller_init();
+	if (ret != 0) {
+		LOG_ERR("Failed to initialize servo controller: %d", ret);
+		/* Continue anyway - servo controller is not critical */
+	} else {
+		LOG_INF("Servo controller module initialized");
 	}
 
 	LOG_INF("Initialization complete");
