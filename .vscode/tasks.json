@@ -1,0 +1,22 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "build",
+			"type": "shell",
+			"command": "west build -p -b servo2350/rp2350b/m33",
+			"options": {
+				"env": {
+					"ZEPHYR_BASE": "../sdk/zephyr",
+					"ZEPHYR_SDK_INSTALL_DIR": "../zephyr-sdk-0.17.4"
+				}
+			},
+			"problemMatcher": [],
+			"group": {
+				"kind": "build",
+				"isDefault": true
+			}
+		}
+	]
+}
+
