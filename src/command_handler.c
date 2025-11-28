@@ -1,6 +1,5 @@
 #include "command_handler.h"
 #include "command_message.h"
-#include "usb.h"
 #include "zbus_message.h"
 #include "adc_thread.h"
 #include "servo_controller.h"
@@ -270,33 +269,129 @@ int command_handler_process(struct command_message_t *msg) {
 			break;
 		}
 		
-		case SET_LEG_SERVO_OFFSETS: {
-			// TODO: Handle SET_LEG_SERVO_OFFSETS command
-			if (msg->length >= 1) {
-				uint8_t leg_num = msg->data[0];
-				LOG_INF("SET_LEG_SERVO_OFFSETS command received: leg=%d", leg_num);
+		case SET_SERVO_OFFSETS: {
+			/* Format: [servo_channel (1 byte)] [count (1 byte)] [offsets (count * 4 bytes)] */
+			if (msg->length >= 2) {
+				uint8_t servo_channel = msg->data[0];
+				uint8_t count = msg->data[1];
+				
+				if (count == 0 || count > 18) {
+					LOG_ERR("Invalid offset count: %d (must be 1-18)", count);
+					return -EINVAL;
+				}
+				
+				if (msg->length < (2 + count * 4)) {
+					LOG_ERR("Insufficient data for %d offsets (need %d bytes, got %d)", 
+					        count, 2 + count * 4, msg->length);
+					return -EINVAL;
+				}
+				
+				float offsets[18];
+				memcpy(offsets, &msg->data[2], count * sizeof(float));
+				
+				int ret;
+				if (servo_channel == 0xFF && count == 18) {
+					/* Set all 18 servo offsets */
+					ret = shared_data_set_all_servo_offsets(offsets);
+					if (ret == 0) {
+						LOG_INF("SET_SERVO_OFFSETS: Set all 18 servo offsets");
+					}
+				} else if (servo_channel < 18 && count == 1) {
+					/* Set single servo offset */
+					ret = shared_data_set_servo_offset(servo_channel, offsets[0]);
+					if (ret == 0) {
+						LOG_INF("SET_SERVO_OFFSETS: Set servo %d offset to %.4f", servo_channel, offsets[0]);
+					}
+				} else if (servo_channel < 18 && count == 3 && (servo_channel % 3) == 0) {
+					/* Set leg offsets (3 servos starting at servo_channel) */
+					uint8_t leg_num = servo_channel / 3;
+					ret = shared_data_set_leg_servo_offsets(leg_num, offsets);
+					if (ret == 0) {
+						LOG_INF("SET_SERVO_OFFSETS: Set leg %d offsets", leg_num);
+					}
+				} else {
+					LOG_ERR("Invalid servo_channel/count combination: channel=%d, count=%d", 
+					        servo_channel, count);
+					return -EINVAL;
+				}
+				
+				if (ret != 0) {
+					LOG_ERR("Failed to set servo offsets: %d", ret);
+					return ret;
+				}
+			} else {
+				LOG_WRN("SET_SERVO_OFFSETS command received with insufficient data");
+				return -EINVAL;
 			}
 			break;
 		}
 
-		case GET_LEG_SERVO_SETTINGS: {
-			// TODO: Handle GET_LEG_SERVO_SETTINGS command
-			if (msg->length >= 1) {
-				uint8_t leg_num = msg->data[0];
-				LOG_INF("GET_LEG_SERVO_SETTINGS command received: leg=%d", leg_num);
-				// Example response:
-				// struct command_message_t response;
-				// uint8_t settings_data[12]; // 3 floats * 4 bytes
-				// // ... populate settings_data with servo settings ...
-				// command_create_message(&response, 12, GET_LEG_SERVO_SETTINGS, settings_data);
-				// usb_send_command(&response);
+		case GET_SERVO_OFFSETS: {
+			/* Format: [servo_channel (1 byte)] [count (1 byte)] */
+			if (msg->length >= 2) {
+				uint8_t servo_channel = msg->data[0];
+				uint8_t count = msg->data[1];
+				
+				if (count == 0 || count > 18) {
+					LOG_ERR("Invalid offset count: %d (must be 1-18)", count);
+					return -EINVAL;
+				}
+				
+				float offsets[18];
+				int ret;
+				
+				if (servo_channel == 0xFF && count == 18) {
+					/* Get all 18 servo offsets */
+					ret = shared_data_get_all_servo_offsets(offsets);
+				} else if (servo_channel < 18 && count == 1) {
+					/* Get single servo offset */
+					ret = shared_data_get_servo_offset(servo_channel, &offsets[0]);
+				} else if (servo_channel < 18 && count == 3 && (servo_channel % 3) == 0) {
+					/* Get leg offsets (3 servos starting at servo_channel) */
+					uint8_t leg_num = servo_channel / 3;
+					ret = shared_data_get_leg_servo_offsets(leg_num, offsets);
+				} else {
+					LOG_ERR("Invalid servo_channel/count combination: channel=%d, count=%d", 
+					        servo_channel, count);
+					return -EINVAL;
+				}
+				
+				if (ret != 0) {
+					LOG_ERR("Failed to get servo offsets: %d", ret);
+					return ret;
+				}
+				
+				/* Send response via zbus */
+				struct usb_output_message usb_output_msg;
+				uint8_t response_data[74]; /* Max: 2 + 18*4 = 74 bytes */
+				if (2 + count * 4 > sizeof(response_data)) {
+					LOG_ERR("Response data too large: %d bytes", 2 + count * 4);
+					return -EINVAL;
+				}
+				response_data[0] = servo_channel;
+				response_data[1] = count;
+				memcpy(&response_data[2], offsets, count * sizeof(float));
+				
+				command_create_message(&usb_output_msg.cmd_msg, 2 + count * 4, GET_SERVO_OFFSETS, response_data);
+				zbus_chan_pub(&usb_output_chan, &usb_output_msg, K_NO_WAIT);
+				
+				LOG_INF("GET_SERVO_OFFSETS: Retrieved %d offsets starting at channel %d", count, servo_channel);
+			} else {
+				LOG_WRN("GET_SERVO_OFFSETS command received with insufficient data");
+				return -EINVAL;
 			}
 			break;
 		}
 
 		case SAVE_SERVO_SETTINGS: {
-			// TODO: Handle SAVE_SERVO_SETTINGS command
-			LOG_INF("SAVE_SERVO_SETTINGS command received");
+			/* Save servo offsets to flash */
+			int ret = shared_data_save();
+			if (ret == 0) {
+				LOG_INF("SAVE_SERVO_SETTINGS: Servo offsets saved to flash");
+			} else {
+				LOG_ERR("SAVE_SERVO_SETTINGS: Failed to save offsets: %d", ret);
+				return ret;
+			}
 			break;
 		}
 

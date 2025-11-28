@@ -31,12 +31,12 @@ ZBUS_CHAN_DEFINE(
 );
 
 ZBUS_CHAN_DEFINE(
-	set_leg_servo_offsets_chan,
-	struct set_leg_servo_offsets_message,
+	set_servo_offsets_chan,
+	struct set_servo_offsets_message,
 	NULL,
 	NULL,
 	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
-	ZBUS_MSG_INIT(.leg_num = 0, .offsets = {0.0f, 0.0f, 0.0f})
+	ZBUS_MSG_INIT(.servo_channel = 0, .offsets = {0}, .count = 0)
 );
 
 ZBUS_CHAN_DEFINE(
@@ -85,21 +85,21 @@ ZBUS_CHAN_DEFINE(
 );
 
 ZBUS_CHAN_DEFINE(
-	get_leg_servo_settings_request_chan,
-	struct get_leg_servo_settings_request_message,
+	get_servo_offsets_request_chan,
+	struct get_servo_offsets_request_message,
 	NULL,
 	NULL,
 	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
-	ZBUS_MSG_INIT(0)
+	ZBUS_MSG_INIT(.servo_channel = 0, .count = 0)
 );
 
 ZBUS_CHAN_DEFINE(
-	get_leg_servo_settings_response_chan,
-	struct get_leg_servo_settings_response_message,
+	get_servo_offsets_response_chan,
+	struct get_servo_offsets_response_message,
 	NULL,
 	NULL,
 	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
-	ZBUS_MSG_INIT(.leg_num = 0, .offsets = {0.0f, 0.0f, 0.0f})
+	ZBUS_MSG_INIT(.servo_channel = 0, .offsets = {0}, .count = 0)
 );
 
 ZBUS_CHAN_DEFINE(

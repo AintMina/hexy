@@ -276,7 +276,8 @@ int usb_send_command(struct command_message_t *msg) {
 		uart_poll_out(uart_dev, msg_bytes[i]);
 	}
 
-	LOG_DBG("Sent command: %d, length: %d", msg->command, msg->length);
+	LOG_INF("Sent command: %d, length: %d, total size: %zu bytes", msg->command, msg->length, msg_size);
+	LOG_HEXDUMP_INF(msg_bytes, msg_size, "Sent message bytes");
 
 	k_mutex_unlock(&usb_send_mutex);
 	return ret;

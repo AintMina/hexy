@@ -59,14 +59,16 @@ def calculate_crc(prefix, length, id_val, command, data_bytes):
     return crc
 
 def parse_data_value(value_str):
-    """
-    Parse a data value from string (supports decimal, hex 0xNN, binary 0bNNNN)
-    
-    Returns:
-        int: Parsed value
-    """
+    """Parse a data value from string (supports decimal, hex 0xNN, binary 0bNNNN, or float)"""
     value_str = value_str.strip()
     
+    # Try float first
+    try:
+        return float(value_str)
+    except ValueError:
+        pass
+    
+    # Then try integer formats
     if value_str.startswith('0x') or value_str.startswith('0X'):
         return int(value_str, 16)
     elif value_str.startswith('0b') or value_str.startswith('0B'):
@@ -95,17 +97,20 @@ def parse_command(command_str):
         raise ValueError(f"Unknown command: {command_str}")
 
 def create_command_message(command, data_list):
-    """
-    Create a command message
+    """Create a command message, supporting both bytes and floats"""
+    # Convert data to bytes
+    data_bytes = []
+    for value in data_list:
+        if isinstance(value, float):
+            # Pack as little-endian float (4 bytes)
+            data_bytes.extend(struct.pack('<f', value))
+        else:
+            # Pack as byte
+            if value < 0 or value > 255:
+                raise ValueError(f"Data value out of range (0-255): {value}")
+            data_bytes.append(value & 0xFF)
     
-    Args:
-        command: Command number
-        data_list: List of data bytes (as integers)
-    
-    Returns:
-        bytes: Packed message ready to send
-    """
-    length = len(data_list)
+    length = len(data_bytes)
     
     # Convert data to bytes
     data_bytes = []

@@ -61,8 +61,8 @@ enum commands_e {
         /* JOINT_POSITION */
         /* CALIBRATION */
     ENABLE_LEG,
-    SET_LEG_SERVO_OFFSETS,
-    GET_LEG_SERVO_SETTINGS,
+    SET_SERVO_OFFSETS,
+    GET_SERVO_OFFSETS,
     SAVE_SERVO_SETTINGS,
     SET_ADC_INTERVAL,
     SET_ADC_AVERAGE_COUNT,
@@ -86,7 +86,7 @@ struct command_message_t {
     uint8_t length;
     uint8_t id;
     uint8_t command;
-    uint8_t data[72];  /* Increased to 72 to fit 18 servo angles (18*4 bytes floats) or 18 ADC channels (4 bytes timestamp + 18*2 bytes) */
+    uint8_t data[75];  /* Increased to 75 to fit 18 servo offsets (2 + 18*4 = 74 bytes) + CRC at data[74] */
     uint8_t crc;
 }__attribute__((packed));
 

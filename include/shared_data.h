@@ -96,6 +96,84 @@ int shared_data_get_servo_angle(uint8_t channel, float *angle_rad);
  */
 int shared_data_set_servo_angle(uint8_t channel, float angle_rad);
 
+/* Servo offsets accessors */
+
+/**
+ * @brief Get a single servo offset
+ * 
+ * Thread-safe read of a single servo offset.
+ * 
+ * @param channel Servo channel (0-17)
+ * @param offset_rad Output pointer to store offset in radians
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_get_servo_offset(uint8_t channel, float *offset_rad);
+
+/**
+ * @brief Set a single servo offset
+ * 
+ * Thread-safe write of a single servo offset.
+ * 
+ * @param channel Servo channel (0-17)
+ * @param offset_rad Offset in radians
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_set_servo_offset(uint8_t channel, float offset_rad);
+
+/**
+ * @brief Get all servo offsets
+ * 
+ * Thread-safe read of all servo offsets.
+ * 
+ * @param offsets Output array to store offsets (must be NUM_SERVO_CHANNELS in size)
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_get_all_servo_offsets(float offsets[NUM_SERVO_CHANNELS]);
+
+/**
+ * @brief Set all servo offsets
+ * 
+ * Thread-safe write of all servo offsets.
+ * 
+ * @param offsets Input array of offsets (must be NUM_SERVO_CHANNELS in size)
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_set_all_servo_offsets(const float offsets[NUM_SERVO_CHANNELS]);
+
+/**
+ * @brief Get leg servo offsets (3 servos per leg)
+ * 
+ * Thread-safe read of 3 servo offsets for a specific leg.
+ * 
+ * @param leg_num Leg number (0-5)
+ * @param offsets Output array to store 3 offsets
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_get_leg_servo_offsets(uint8_t leg_num, float offsets[3]);
+
+/**
+ * @brief Set leg servo offsets (3 servos per leg)
+ * 
+ * Thread-safe write of 3 servo offsets for a specific leg.
+ * 
+ * @param leg_num Leg number (0-5)
+ * @param offsets Input array of 3 offsets
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_set_leg_servo_offsets(uint8_t leg_num, const float offsets[3]);
+
+/**
+ * @brief Get effective servo angle (angle + offset)
+ * 
+ * Thread-safe read of effective servo angle (base angle + offset).
+ * This is useful when applying offsets to servo commands.
+ * 
+ * @param channel Servo channel (0-17)
+ * @param effective_angle_rad Output pointer to store effective angle in radians
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_get_effective_servo_angle(uint8_t channel, float *effective_angle_rad);
+
 /* Leg positions accessors */
 
 /**
@@ -161,6 +239,28 @@ int shared_data_get_robot_delta_position(float delta_position[3]);
  * @return 0 on success, negative error code on failure
  */
 int shared_data_set_robot_delta_position(const float delta_position[3]);
+
+/* Storage functions */
+
+/**
+ * @brief Save shared data to flash storage
+ * 
+ * Saves the current shared data structure to the data partition in flash.
+ * The data is stored with a header containing magic number, version, and CRC32.
+ * 
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_save(void);
+
+/**
+ * @brief Load shared data from flash storage
+ * 
+ * Loads the shared data structure from the data partition in flash.
+ * Validates the data using magic number, version, and CRC32 checksum.
+ * 
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_load(void);
 
 #endif /* SHARED_DATA_H */
 

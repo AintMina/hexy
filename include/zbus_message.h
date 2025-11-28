@@ -46,21 +46,24 @@ struct enable_leg_message {
 	bool enable;
 };
 
-/* SET_LEG_SERVO_OFFSETS command message */
-struct set_leg_servo_offsets_message {
-	uint8_t leg_num;
-	float offsets[3]; /* 3 servo offsets for the leg */
+/* SET_SERVO_OFFSETS command message */
+struct set_servo_offsets_message {
+	uint8_t servo_channel;  /* Servo channel (0-17), or 0xFF for all servos, or leg_num*3 for leg offsets */
+	float offsets[18];       /* Up to 18 servo offsets (all servos) or 3 offsets (per leg) */
+	uint8_t count;          /* Number of offsets: 18 for all, 3 for leg */
 };
 
-/* GET_LEG_SERVO_SETTINGS command message (request) */
-struct get_leg_servo_settings_request_message {
-	uint8_t leg_num;
+/* GET_SERVO_OFFSETS command message (request) */
+struct get_servo_offsets_request_message {
+	uint8_t servo_channel;  /* Servo channel (0-17), or 0xFF for all servos, or leg_num*3 for leg offsets */
+	uint8_t count;          /* Number of offsets to get: 18 for all, 3 for leg, 1 for single */
 };
 
-/* GET_LEG_SERVO_SETTINGS response message */
-struct get_leg_servo_settings_response_message {
-	uint8_t leg_num;
-	float offsets[3]; /* 3 servo offsets for the leg */
+/* GET_SERVO_OFFSETS response message */
+struct get_servo_offsets_response_message {
+	uint8_t servo_channel;
+	float offsets[18];      /* Up to 18 servo offsets */
+	uint8_t count;          /* Number of offsets returned */
 };
 
 /* SAVE_SERVO_SETTINGS command message */
@@ -117,14 +120,14 @@ ZBUS_CHAN_DECLARE(
 	leds_chan,
 	set_mode_chan,
 	enable_leg_chan,
-	set_leg_servo_offsets_chan,
+	set_servo_offsets_chan,
 	save_servo_settings_chan,
 	voltage_request_chan,
 	voltage_response_chan,
 	current_request_chan,
 	current_response_chan,
-	get_leg_servo_settings_request_chan,
-	get_leg_servo_settings_response_chan,
+	get_servo_offsets_request_chan,
+	get_servo_offsets_response_chan,
 	set_adc_interval_chan,
 	set_adc_average_count_chan,
 	set_adc_usb_log_chan,
