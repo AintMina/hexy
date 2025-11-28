@@ -12,6 +12,7 @@
 		zephyr,flash = &flash0;
 		zephyr,console = &cdc_acm_uart0;
 		zephyr,shell-uart = &cdc_acm_uart0;
+		zephyr,code-partition = &code_partition;
 	};
 
 	zephyr,user {
@@ -175,7 +176,27 @@
 };
 
 &flash0 {
-	reg = <0x10000000 DT_SIZE_M(16)>;
+	/* W25Q16JVUXIQ_TR: 16M-bit (2MB) NOR Flash */
+	reg = <0x10000000 DT_SIZE_M(2)>;
+
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		/* Code partition: 1.75MB for application code (starts at beginning of flash) */
+		code_partition: partition@0 {
+			label = "code";
+			reg = <0x00000000 DT_SIZE_K(1792)>;
+			read-only;
+		};
+
+		/* Data partition: 256KB for data storage */
+		data_partition: partition@1C0000 {
+			label = "data";
+			reg = <0x001C0000 DT_SIZE_K(256)>;
+		};
+	};
 };
 
 &uart0 {
