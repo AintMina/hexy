@@ -4,6 +4,7 @@
 #include "zbus_message.h"
 #include "adc_thread.h"
 #include "servo_controller.h"
+#include "shared_data.h"
 
 #include <errno.h>
 #include <zephyr/kernel.h>
@@ -105,8 +106,36 @@ int command_handler_process(struct command_message_t *msg) {
 		}
 
 		case JOINTS: {
-			// TODO: Handle JOINTS command
-			LOG_INF("JOINTS command received");
+			/* JOINTS command: Set all 18 servo angles in radians
+			 * Format: data contains 18 floats (4 bytes each) = 72 bytes total
+			 * Angles are in radians, 0 = center position
+			 * Write to shared data structure, then notify servo controller via zbus
+			 */
+			if (msg->length >= (NUM_SERVO_CHANNELS * sizeof(float))) {
+				float angles[NUM_SERVO_CHANNELS];
+				
+				/* Copy float data from command message */
+				memcpy(angles, msg->data, NUM_SERVO_CHANNELS * sizeof(float));
+				
+				/* Write to shared data structure */
+				int ret = shared_data_set_servo_angles(angles);
+				if (ret != 0) {
+					LOG_ERR("Failed to set all angles: %d", ret);
+					return ret;
+				}
+				
+				/* Notify servo controller which servos to update (all 18 servos) */
+				struct servo_update_message update_msg = {
+					.servo_mask = 0x3FFFF  /* All 18 bits set (0x3FFFF = bits 0-17) */
+				};
+				zbus_chan_pub(&servo_update_chan, &update_msg, K_NO_WAIT);
+				
+				LOG_DBG("JOINTS command received: %d angles", NUM_SERVO_CHANNELS);
+			} else {
+				LOG_WRN("JOINTS command received with insufficient data (need %d bytes, got %d)",
+					NUM_SERVO_CHANNELS * sizeof(float), msg->length);
+				return -EINVAL;
+			}
 			break;
 		}
 
@@ -116,9 +145,39 @@ int command_handler_process(struct command_message_t *msg) {
 		case JOINTS_LEG_4:
 		case JOINTS_LEG_5:
 		case JOINTS_LEG_6: {
-			// TODO: Handle JOINTS_LEG_X commands
-			uint8_t leg_num = msg->command - JOINTS_LEG_1 + 1;
-			LOG_INF("JOINTS_LEG_%d command received", leg_num);
+			/* JOINTS_LEG_X command: Set 3 servo angles for a leg
+			 * Format: data contains 3 floats (4 bytes each) = 12 bytes total
+			 * Angles are in radians, 0 = center position
+			 * Leg numbers: 1-6 (convert to 0-5 for internal use)
+			 * Write to shared data structure
+			 */
+			uint8_t leg_num = msg->command - JOINTS_LEG_1;  /* 0-5 */
+			
+			if (msg->length >= (3 * sizeof(float))) {
+				float angles[3];
+				
+				/* Copy float data from command message */
+				memcpy(angles, msg->data, 3 * sizeof(float));
+				
+				/* Write to shared data structure */
+				int ret = shared_data_set_leg_angles(leg_num, angles);
+				if (ret != 0) {
+					LOG_ERR("Failed to set leg %d angles: %d", leg_num + 1, ret);
+					return ret;
+				}
+				
+				/* Notify servo controller which servos to update (3 servos for this leg) */
+				struct servo_update_message update_msg = {
+					.servo_mask = (0x7U << (leg_num * 3))  /* 3 bits set for leg's servos */
+				};
+				zbus_chan_pub(&servo_update_chan, &update_msg, K_NO_WAIT);
+				
+				LOG_DBG("JOINTS_LEG_%d command received", leg_num + 1);
+			} else {
+				LOG_WRN("JOINTS_LEG_%d command received with insufficient data (need %d bytes, got %d)",
+					leg_num + 1, 3 * sizeof(float), msg->length);
+				return -EINVAL;
+			}
 			break;
 		}
 

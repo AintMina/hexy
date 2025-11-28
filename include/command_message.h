@@ -86,7 +86,7 @@ struct command_message_t {
     uint8_t length;
     uint8_t id;
     uint8_t command;
-    uint8_t data[40];  /* Increased to 40 to fit 18 ADC channels (4 bytes timestamp + 18*2 bytes) */
+    uint8_t data[72];  /* Increased to 72 to fit 18 servo angles (18*4 bytes floats) or 18 ADC channels (4 bytes timestamp + 18*2 bytes) */
     uint8_t crc;
 }__attribute__((packed));
 

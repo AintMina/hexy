@@ -93,7 +93,7 @@ int main(void) {
 		LOG_INF("ADC thread module initialized");
 	}
 
-	/* Initialize servo controller module */
+	/* Initialize servo controller module (this also initializes shared_data) */
 	ret = servo_controller_init();
 	if (ret != 0) {
 		LOG_ERR("Failed to initialize servo controller: %d", ret);

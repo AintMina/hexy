@@ -6,6 +6,7 @@
 #include <stdbool.h>
 
 #include "command_message.h"
+#include "servo_controller.h"
 /* ZBUS message definitions for commands starting from LEDS */
 
 /* LEDS command message */
@@ -99,6 +100,17 @@ struct ENABLE_SERVO_CONTROLLER_message {
 	bool enable;  /* Enable (true) or disable (false) servo controller */
 };
 
+/* JOINTS command message - sets all 18 servo angles in radians */
+/* NUM_SERVO_CHANNELS is defined in servo_controller.h */
+struct set_joints_message {
+	float angles[NUM_SERVO_CHANNELS];  /* 18 servo angles in radians (0 = center) */
+};
+
+/* Servo update notification message - indicates which servos need updating */
+struct servo_update_message {
+	uint32_t servo_mask;  /* Bitmask: bit N set = servo N needs update (0-17) */
+};
+
 /* ZBUS channel declarations */
 /* Channel definitions are in src/zbus_message.c */
 ZBUS_CHAN_DECLARE(
@@ -117,6 +129,8 @@ ZBUS_CHAN_DECLARE(
 	set_adc_average_count_chan,
 	set_adc_usb_log_chan,
 	ENABLE_SERVO_CONTROLLER_chan,
+	set_joints_chan,
+	servo_update_chan,
 	adc_data_chan,
 	usb_output_chan
 );

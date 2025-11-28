@@ -1,6 +1,7 @@
 #include "servo_controller.h"
 #include "mode_handler.h"
 #include "zbus_message.h"
+#include "shared_data.h"
 
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
@@ -11,6 +12,7 @@
 #include <errno.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <math.h>
 
 LOG_MODULE_REGISTER(servo_controller, LOG_LEVEL_INF);
 
@@ -26,15 +28,21 @@ static k_tid_t servo_controller_thread_id = NULL;
 static bool servo_controller_thread_enabled = false;
 static struct k_mutex servo_controller_state_mutex;
 
-/* Number of servo channels */
-#define NUM_SERVO_CHANNELS 18
+/* Servo update tracking - bitmask of which servos need updating */
+static uint32_t servo_update_mask = 0;
+static struct k_mutex servo_update_mask_mutex;
 
 /* Servo configuration variables */
-static uint32_t servo_min_pulse_us = 500;   /* Minimum pulse width in microseconds (0 degrees) */
-static uint32_t servo_max_pulse_us = 2500;  /* Maximum pulse width in microseconds (270 degrees) */
+static uint32_t servo_min_pulse_us = 500;   /* Minimum pulse width in microseconds (-135 degrees) */
+static uint32_t servo_max_pulse_us = 2500;  /* Maximum pulse width in microseconds (+135 degrees) */
+static uint32_t servo_center_pulse_us = 1500; /* Center pulse width in microseconds (0 degrees) */
 static uint32_t servo_period_us = 20000;    /* PWM period in microseconds (20ms standard) */
 static uint32_t servo_sweep_step_us = 10;   /* Step size for sweep in microseconds */
 static uint32_t servo_sweep_delay_ms = 20;  /* Delay between sweep steps in milliseconds */
+
+/* Servo angle range: ±135 degrees = ±2.356 radians */
+#define SERVO_MAX_ANGLE_RAD 2.356f  /* 135 degrees in radians */
+#define SERVO_MIN_ANGLE_RAD -2.356f /* -135 degrees in radians */
 
 /* PWM device specifications for all 18 servos */
 static const struct pwm_dt_spec servo_pwm_specs[NUM_SERVO_CHANNELS] = {
@@ -79,51 +87,40 @@ static void servo_controller_thread_entry(void *p1, void *p2, void *p3) {
 			break;
 		}
 
-		/* Sweep all servo channels from min to max pulse width */
-		for (uint32_t pulse_us = servo_min_pulse_us; pulse_us <= servo_max_pulse_us; pulse_us += servo_sweep_step_us) {
-			/* Check if still enabled */
-			k_mutex_lock(&servo_controller_state_mutex, K_FOREVER);
-			bool still_enabled = servo_controller_thread_enabled;
-			k_mutex_unlock(&servo_controller_state_mutex);
-			
-			if (!still_enabled) {
-				break;
-			}
+		/* Get servo update mask - which servos need updating */
+		uint32_t update_mask = 0;
+		k_mutex_lock(&servo_update_mask_mutex, K_FOREVER);
+		update_mask = servo_update_mask;
+		servo_update_mask = 0;  /* Clear mask after reading */
+		k_mutex_unlock(&servo_update_mask_mutex);
 
-			/* Set pulse width for all servos */
-			for (uint8_t ch = 0; ch < NUM_SERVO_CHANNELS; ch++) {
-				int ret = pwm_set_pulse_dt(&servo_pwm_specs[ch], PWM_USEC(pulse_us));
-				if (ret != 0) {
-					LOG_ERR("Failed to set PWM pulse for servo %d: %d", ch + 1, ret);
-				}
-			}
-
-			/* Delay between sweep steps */
-			k_msleep(servo_sweep_delay_ms);
+		/* If no servos need updating, skip this cycle */
+		if (update_mask == 0) {
+			k_msleep(10);
+			continue;
 		}
 
-		/* Sweep back from max to min */
-		for (uint32_t pulse_us = servo_max_pulse_us; pulse_us >= servo_min_pulse_us; pulse_us -= servo_sweep_step_us) {
-			/* Check if still enabled */
-			k_mutex_lock(&servo_controller_state_mutex, K_FOREVER);
-			bool still_enabled = servo_controller_thread_enabled;
-			k_mutex_unlock(&servo_controller_state_mutex);
-			
-			if (!still_enabled) {
-				break;
-			}
+		/* Read target angles from shared data structure */
+		float angles[NUM_SERVO_CHANNELS];
+		int ret = shared_data_get_servo_angles(angles);
+		if (ret != 0) {
+			LOG_ERR("Failed to get servo angles: %d", ret);
+			k_msleep(10);
+			continue;
+		}
 
-			/* Set pulse width for all servos */
-			for (uint8_t ch = 0; ch < NUM_SERVO_CHANNELS; ch++) {
-				int ret = pwm_set_pulse_dt(&servo_pwm_specs[ch], PWM_USEC(pulse_us));
+		/* Apply angles only to servos that need updating */
+		for (uint8_t ch = 0; ch < NUM_SERVO_CHANNELS; ch++) {
+			if (update_mask & (1U << ch)) {
+				int ret = servo_set_angle(ch, angles[ch]);
 				if (ret != 0) {
-					LOG_ERR("Failed to set PWM pulse for servo %d: %d", ch + 1, ret);
+					LOG_ERR("Failed to set angle for servo %d: %d", ch + 1, ret);
 				}
 			}
-
-			/* Delay between sweep steps */
-			k_msleep(servo_sweep_delay_ms);
 		}
+
+		/* Small delay to prevent excessive CPU usage */
+		k_msleep(10);  /* 100Hz update rate */
 	}
 }
 
@@ -226,14 +223,45 @@ static void ENABLE_SERVO_CONTROLLER_handler(const struct zbus_channel *chan) {
 /* ZBUS listener for mode changes */
 ZBUS_LISTENER_DEFINE(servo_controller_mode_change_listener, mode_change_handler);
 
+/**
+ * @brief ZBUS listener for servo update messages
+ * 
+ * Receives servo update notifications indicating which servos need updating.
+ * Sets the update mask so the thread knows which servos to update.
+ */
+static void servo_update_handler(const struct zbus_channel *chan) {
+	const struct servo_update_message *msg;
+
+	msg = zbus_chan_const_msg(chan);
+	if (msg == NULL) {
+		return;
+	}
+
+	/* Update the servo update mask */
+	k_mutex_lock(&servo_update_mask_mutex, K_FOREVER);
+	servo_update_mask |= msg->servo_mask;  /* OR mask to accumulate updates */
+	k_mutex_unlock(&servo_update_mask_mutex);
+}
+
 /* ZBUS listener for set servo controller command */
 ZBUS_LISTENER_DEFINE(ENABLE_SERVO_CONTROLLER_listener, ENABLE_SERVO_CONTROLLER_handler);
+
+/* ZBUS listener for servo update notifications */
+ZBUS_LISTENER_DEFINE(servo_update_listener, servo_update_handler);
 
 int servo_controller_init(void) {
 	int ret;
 
-	/* Initialize mutex */
+	/* Initialize mutexes */
 	k_mutex_init(&servo_controller_state_mutex);
+	k_mutex_init(&servo_update_mask_mutex);
+
+	/* Initialize shared data module */
+	ret = shared_data_init();
+	if (ret != 0) {
+		LOG_ERR("Failed to initialize shared data: %d", ret);
+		return ret;
+	}
 
 	/* Check if all PWM devices are ready */
 	for (uint8_t ch = 0; ch < NUM_SERVO_CHANNELS; ch++) {
@@ -266,6 +294,13 @@ int servo_controller_init(void) {
 	ret = zbus_chan_add_obs(&ENABLE_SERVO_CONTROLLER_chan, &ENABLE_SERVO_CONTROLLER_listener, K_MSEC(200));
 	if (ret != 0) {
 		LOG_ERR("Failed to add set servo controller listener: %d", ret);
+		return ret;
+	}
+
+	/* Add listener to servo update channel */
+	ret = zbus_chan_add_obs(&servo_update_chan, &servo_update_listener, K_MSEC(200));
+	if (ret != 0) {
+		LOG_ERR("Failed to add servo update listener: %d", ret);
 		return ret;
 	}
 
@@ -326,5 +361,55 @@ bool servo_controller_is_enabled(void) {
 	enabled = servo_controller_thread_enabled;
 	k_mutex_unlock(&servo_controller_state_mutex);
 	return enabled;
+}
+
+uint32_t servo_angle_to_pulse_us(float angle_rad) {
+	/* Clamp angle to valid range */
+	if (angle_rad > SERVO_MAX_ANGLE_RAD) {
+		angle_rad = SERVO_MAX_ANGLE_RAD;
+	} else if (angle_rad < SERVO_MIN_ANGLE_RAD) {
+		angle_rad = SERVO_MIN_ANGLE_RAD;
+	}
+
+	/* Convert angle to pulse width: 0 radians = center, ±2.356 radians = ±1000us from center */
+	float pulse_offset_us = (angle_rad / SERVO_MAX_ANGLE_RAD) * 
+	                        ((servo_max_pulse_us - servo_min_pulse_us) / 2.0f);
+	uint32_t pulse_us = (uint32_t)(servo_center_pulse_us + pulse_offset_us);
+
+	/* Clamp to valid pulse width range */
+	if (pulse_us < servo_min_pulse_us) {
+		pulse_us = servo_min_pulse_us;
+	} else if (pulse_us > servo_max_pulse_us) {
+		pulse_us = servo_max_pulse_us;
+	}
+
+	return pulse_us;
+}
+
+int servo_set_angle(uint8_t channel, float angle_rad) {
+	if (channel >= NUM_SERVO_CHANNELS) {
+		LOG_ERR("Invalid servo channel: %d (max: %d)", channel, NUM_SERVO_CHANNELS - 1);
+		return -EINVAL;
+	}
+
+	uint32_t pulse_us = servo_angle_to_pulse_us(angle_rad);
+	
+	int ret = pwm_set_pulse_dt(&servo_pwm_specs[channel], PWM_USEC(pulse_us));
+	if (ret != 0) {
+		LOG_ERR("Failed to set PWM pulse for servo %d: %d", channel + 1, ret);
+		return ret;
+	}
+
+	return 0;
+}
+
+int servo_set_all_angles(const float angles[NUM_SERVO_CHANNELS]) {
+	/* Delegate to shared_data module */
+	return shared_data_set_servo_angles(angles);
+}
+
+int servo_set_leg_angles(uint8_t leg_num, const float angles[3]) {
+	/* Delegate to shared_data module */
+	return shared_data_set_leg_angles(leg_num, angles);
 }
 

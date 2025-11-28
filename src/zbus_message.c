@@ -148,6 +148,24 @@ ZBUS_CHAN_DEFINE(
 );
 
 ZBUS_CHAN_DEFINE(
+	set_joints_chan,
+	struct set_joints_message,
+	NULL,
+	NULL,
+	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
+	ZBUS_MSG_INIT(.angles = {0})  /* Initialize all angles to 0 (center position) */
+);
+
+ZBUS_CHAN_DEFINE(
+	servo_update_chan,
+	struct servo_update_message,
+	NULL,
+	NULL,
+	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
+	ZBUS_MSG_INIT(.servo_mask = 0)  /* Initialize to no servos need update */
+);
+
+ZBUS_CHAN_DEFINE(
 	usb_output_chan,
 	struct usb_output_message,
 	NULL,
