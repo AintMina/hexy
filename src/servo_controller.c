@@ -32,17 +32,13 @@ static struct k_mutex servo_controller_state_mutex;
 static uint32_t servo_update_mask = 0;
 static struct k_mutex servo_update_mask_mutex;
 
-/* Servo configuration variables */
-static uint32_t servo_min_pulse_us = 500;   /* Minimum pulse width in microseconds (-135 degrees) */
-static uint32_t servo_max_pulse_us = 2500;  /* Maximum pulse width in microseconds (+135 degrees) */
-static uint32_t servo_center_pulse_us = 1500; /* Center pulse width in microseconds (0 degrees) */
-static uint32_t servo_period_us = 20000;    /* PWM period in microseconds (20ms standard) */
-static uint32_t servo_sweep_step_us = 10;   /* Step size for sweep in microseconds */
-static uint32_t servo_sweep_delay_ms = 20;  /* Delay between sweep steps in milliseconds */
-
-/* Servo angle range: ±135 degrees = ±2.356 radians */
-#define SERVO_MAX_ANGLE_RAD 2.356f  /* 135 degrees in radians */
-#define SERVO_MIN_ANGLE_RAD -2.356f /* -135 degrees in radians */
+/* Cached servo configuration values (fetched from shared_data on init) */
+static uint32_t cached_servo_center_pulse_us = 1500;
+static uint32_t cached_servo_min_pulse_us = 500;
+static uint32_t cached_servo_max_pulse_us = 2500;
+static float cached_servo_max_angle_rad = 2.356f;
+static float cached_servo_min_angle_rad = -2.356f;
+static struct k_mutex servo_config_cache_mutex;
 
 /* PWM device specifications for all 18 servos */
 static const struct pwm_dt_spec servo_pwm_specs[NUM_SERVO_CHANNELS] = {
@@ -65,6 +61,65 @@ static const struct pwm_dt_spec servo_pwm_specs[NUM_SERVO_CHANNELS] = {
 	PWM_DT_SPEC_GET(DT_ALIAS(servo17)),
 	PWM_DT_SPEC_GET(DT_ALIAS(servo18)),
 };
+
+/**
+ * @brief Fetch and cache servo configuration values from shared_data
+ * 
+ * This function reads the servo configuration from shared_data and caches
+ * the values locally for efficient access during servo operations.
+ * 
+ * @return 0 on success, negative error code on failure
+ */
+static int servo_controller_fetch_config(void) {
+	int ret;
+	uint32_t center_pulse, min_pulse, max_pulse;
+	float max_angle, min_angle;
+
+	/* Fetch all servo configuration values from shared_data */
+	ret = shared_data_get_servo_center_pulse(&center_pulse);
+	if (ret != 0) {
+		LOG_ERR("Failed to get servo center pulse: %d", ret);
+		return ret;
+	}
+
+	ret = shared_data_get_servo_max_angle(&max_angle);
+	if (ret != 0) {
+		LOG_ERR("Failed to get servo max angle: %d", ret);
+		return ret;
+	}
+
+	ret = shared_data_get_servo_min_angle(&min_angle);
+	if (ret != 0) {
+		LOG_ERR("Failed to get servo min angle: %d", ret);
+		return ret;
+	}
+
+	ret = shared_data_get_servo_min_pulse(&min_pulse);
+	if (ret != 0) {
+		LOG_ERR("Failed to get servo min pulse: %d", ret);
+		return ret;
+	}
+
+	ret = shared_data_get_servo_max_pulse(&max_pulse);
+	if (ret != 0) {
+		LOG_ERR("Failed to get servo max pulse: %d", ret);
+		return ret;
+	}
+
+	/* Update cached values */
+	k_mutex_lock(&servo_config_cache_mutex, K_FOREVER);
+	cached_servo_center_pulse_us = center_pulse;
+	cached_servo_max_angle_rad = max_angle;
+	cached_servo_min_angle_rad = min_angle;
+	cached_servo_min_pulse_us = min_pulse;
+	cached_servo_max_pulse_us = max_pulse;
+	k_mutex_unlock(&servo_config_cache_mutex);
+
+	LOG_INF("Servo config cached: center=%u, min=%u, max=%u, angles=[%.3f, %.3f]",
+		center_pulse, min_pulse, max_pulse, min_angle, max_angle);
+
+	return 0;
+}
 
 /**
  * @brief Servo controller thread entry point
@@ -255,12 +310,15 @@ int servo_controller_init(void) {
 	/* Initialize mutexes */
 	k_mutex_init(&servo_controller_state_mutex);
 	k_mutex_init(&servo_update_mask_mutex);
+	k_mutex_init(&servo_config_cache_mutex);
 
-	/* Initialize shared data module */
-	ret = shared_data_init();
+	/* Shared data module is automatically initialized early via SYS_INIT */
+
+	/* Fetch and cache servo configuration values from shared_data */
+	ret = servo_controller_fetch_config();
 	if (ret != 0) {
-		LOG_ERR("Failed to initialize shared data: %d", ret);
-		return ret;
+		LOG_ERR("Failed to fetch servo configuration: %d", ret);
+		/* Continue with default values */
 	}
 
 	/* Check if all PWM devices are ready */
@@ -279,9 +337,6 @@ int servo_controller_init(void) {
 			return ret;
 		}
 	}
-
-	LOG_INF("Servo controller initialized: %d channels, %u-%uus pulse width, %uus period",
-		NUM_SERVO_CHANNELS, servo_min_pulse_us, servo_max_pulse_us, servo_period_us);
 
 	/* Add listener to mode change channel */
 	ret = zbus_chan_add_obs(&set_mode_chan, &servo_controller_mode_change_listener, K_MSEC(200));
@@ -364,23 +419,36 @@ bool servo_controller_is_enabled(void) {
 }
 
 uint32_t servo_angle_to_pulse_us(float angle_rad) {
+	float max_angle_rad, min_angle_rad;
+	uint32_t center_pulse_us, min_pulse_us, max_pulse_us;
+
+	/* Get cached servo configuration values */
+	k_mutex_lock(&servo_config_cache_mutex, K_FOREVER);
+	max_angle_rad = cached_servo_max_angle_rad;
+	min_angle_rad = cached_servo_min_angle_rad;
+	center_pulse_us = cached_servo_center_pulse_us;
+	min_pulse_us = cached_servo_min_pulse_us;
+	max_pulse_us = cached_servo_max_pulse_us;
+	k_mutex_unlock(&servo_config_cache_mutex);
+
 	/* Clamp angle to valid range */
-	if (angle_rad > SERVO_MAX_ANGLE_RAD) {
-		angle_rad = SERVO_MAX_ANGLE_RAD;
-	} else if (angle_rad < SERVO_MIN_ANGLE_RAD) {
-		angle_rad = SERVO_MIN_ANGLE_RAD;
+	if (angle_rad > max_angle_rad) {
+		angle_rad = max_angle_rad;
+	} else if (angle_rad < min_angle_rad) {
+		angle_rad = min_angle_rad;
 	}
 
-	/* Convert angle to pulse width: 0 radians = center, ±2.356 radians = ±1000us from center */
-	float pulse_offset_us = (angle_rad / SERVO_MAX_ANGLE_RAD) * 
-	                        ((servo_max_pulse_us - servo_min_pulse_us) / 2.0f);
-	uint32_t pulse_us = (uint32_t)(servo_center_pulse_us + pulse_offset_us);
+	/* Convert angle to pulse width: 0 radians = center, ±max_angle = ±half_pulse_range from center */
+	/* Calculate half pulse range from the difference between max and min pulse */
+	float half_pulse_range = ((float)(max_pulse_us - min_pulse_us)) / 2.0f;
+	float pulse_offset_us = (angle_rad / max_angle_rad) * half_pulse_range;
+	uint32_t pulse_us = (uint32_t)(center_pulse_us + pulse_offset_us);
 
 	/* Clamp to valid pulse width range */
-	if (pulse_us < servo_min_pulse_us) {
-		pulse_us = servo_min_pulse_us;
-	} else if (pulse_us > servo_max_pulse_us) {
-		pulse_us = servo_max_pulse_us;
+	if (pulse_us < min_pulse_us) {
+		pulse_us = min_pulse_us;
+	} else if (pulse_us > max_pulse_us) {
+		pulse_us = max_pulse_us;
 	}
 
 	return pulse_us;
@@ -411,5 +479,9 @@ int servo_set_all_angles(const float angles[NUM_SERVO_CHANNELS]) {
 int servo_set_leg_angles(uint8_t leg_num, const float angles[3]) {
 	/* Delegate to shared_data module */
 	return shared_data_set_leg_angles(leg_num, angles);
+}
+
+int servo_controller_refresh_config(void) {
+	return servo_controller_fetch_config();
 }
 

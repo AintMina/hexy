@@ -475,6 +475,114 @@ int command_handler_process(struct command_message_t *msg) {
 			break;
 		}
 
+		case GET_SERVO_CONFIG: {
+			/* GET_SERVO_CONFIG: Returns servo configuration values
+			 * Format: Returns 20 bytes: center_pulse (4), range_deg (4), min_pulse (4), max_pulse (4), max_angle (4)
+			 * (max_angle included for backward compatibility/display)
+			 */
+			uint32_t center_pulse, min_pulse, max_pulse;
+			float range_deg, max_angle;
+			int ret;
+
+			/* Get all servo configuration values from shared_data */
+			ret = shared_data_get_servo_center_pulse(&center_pulse);
+			if (ret != 0) {
+				LOG_ERR("Failed to get servo center pulse: %d", ret);
+				return ret;
+			}
+
+			ret = shared_data_get_servo_range(&range_deg);
+			if (ret != 0) {
+				LOG_ERR("Failed to get servo range: %d", ret);
+				return ret;
+			}
+
+			ret = shared_data_get_servo_min_pulse(&min_pulse);
+			if (ret != 0) {
+				LOG_ERR("Failed to get servo min pulse: %d", ret);
+				return ret;
+			}
+
+			ret = shared_data_get_servo_max_pulse(&max_pulse);
+			if (ret != 0) {
+				LOG_ERR("Failed to get servo max pulse: %d", ret);
+				return ret;
+			}
+
+			ret = shared_data_get_servo_max_angle(&max_angle);
+			if (ret != 0) {
+				LOG_ERR("Failed to get servo max angle: %d", ret);
+				return ret;
+			}
+
+			/* Send response via zbus */
+			struct usb_output_message usb_output_msg;
+			uint8_t response_data[20];
+			
+			/* Pack data: center_pulse (4), range_deg (4), min_pulse (4), max_pulse (4), max_angle (4) */
+			memcpy(&response_data[0], &center_pulse, sizeof(uint32_t));
+			memcpy(&response_data[4], &range_deg, sizeof(float));
+			memcpy(&response_data[8], &min_pulse, sizeof(uint32_t));
+			memcpy(&response_data[12], &max_pulse, sizeof(uint32_t));
+			memcpy(&response_data[16], &max_angle, sizeof(float));
+			
+			command_create_message(&usb_output_msg.cmd_msg, sizeof(response_data), GET_SERVO_CONFIG, response_data);
+			zbus_chan_pub(&usb_output_chan, &usb_output_msg, K_NO_WAIT);
+			
+			LOG_INF("GET_SERVO_CONFIG: center=%u, range=%.1f deg, pulses=[%u, %u], max_angle=%.3f",
+				center_pulse, range_deg, min_pulse, max_pulse, max_angle);
+			break;
+		}
+
+		case SET_SERVO_CONFIG: {
+			/* SET_SERVO_CONFIG: Set servo configuration values
+			 * Format: 8 bytes: center_pulse (4), range_deg (4)
+			 * Min/max angles and pulse widths are calculated from the range
+			 */
+			if (msg->length >= 8) {
+				uint32_t center_pulse;
+				float range_deg;
+				int ret;
+
+				/* Extract data: center_pulse (4), range_deg (4) */
+				memcpy(&center_pulse, &msg->data[0], sizeof(uint32_t));
+				memcpy(&range_deg, &msg->data[4], sizeof(float));
+
+				/* Validate range */
+				if (range_deg <= 0.0f || range_deg > 360.0f) {
+					LOG_ERR("Invalid servo range: %.1f (must be 0-360 degrees)", range_deg);
+					return -EINVAL;
+				}
+
+				/* Set servo configuration values */
+				ret = shared_data_set_servo_center_pulse(center_pulse);
+				if (ret != 0) {
+					LOG_ERR("Failed to set servo center pulse: %d", ret);
+					return ret;
+				}
+
+				ret = shared_data_set_servo_range(range_deg);
+				if (ret != 0) {
+					LOG_ERR("Failed to set servo range: %d", ret);
+					return ret;
+				}
+
+				/* Refresh cached values in servo controller */
+				ret = servo_controller_refresh_config();
+				if (ret != 0) {
+					LOG_WRN("Failed to refresh servo config cache: %d", ret);
+					/* Continue anyway - values are set in shared_data */
+				}
+
+				LOG_INF("SET_SERVO_CONFIG: center=%u, range=%.1f deg",
+					center_pulse, range_deg);
+			} else {
+				LOG_WRN("SET_SERVO_CONFIG command received with insufficient data (need 8 bytes, got %d)", msg->length);
+				return -EINVAL;
+			}
+			break;
+		}
+
 		default: {
 			LOG_WRN("Unknown command received: %d", msg->command);
 			return -EINVAL;

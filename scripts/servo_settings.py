@@ -1,29 +1,35 @@
 #!/usr/bin/env python3
 """
-Servo Offsets Management Script
-Reads and writes servo angle offsets via USB CDC ACM
+Servo Settings Management Script
+Reads and writes servo angle offsets and configuration via USB CDC ACM
 
 Usage:
     # Read all servo offsets
-    python servo_offsets.py read
+    python servo_settings.py read
     
     # Read single servo offset
-    python servo_offsets.py read --servo 5
+    python servo_settings.py read --servo 5
     
     # Read leg offsets (3 servos)
-    python servo_offsets.py read --leg 0
+    python servo_settings.py read --leg 0
     
     # Set single servo offset
-    python servo_offsets.py write --servo 5 --offset 0.1
+    python servo_settings.py write --servo 5 --offset 0.1
     
     # Set leg offsets (3 servos)
-    python servo_offsets.py write --leg 0 --offsets 0.05 -0.02 0.1
+    python servo_settings.py write --leg 0 --offsets 0.05 -0.02 0.1
     
     # Set all 18 servo offsets
-    python servo_offsets.py write --all 0.1 0.05 -0.02 0.0 0.1 0.05 -0.02 0.0 0.1 0.05 -0.02 0.0 0.1 0.05 -0.02 0.0 0.1 0.05 -0.02 0.0
+    python servo_settings.py write --all 0.1 0.05 -0.02 0.0 0.1 0.05 -0.02 0.0 0.1 0.05 -0.02 0.0 0.1 0.05 -0.02 0.0 0.1 0.05 -0.02 0.0
     
     # Save offsets to flash
-    python servo_offsets.py save
+    python servo_settings.py save
+    
+    # Read servo configuration (range and pulses)
+    python servo_settings.py read-config
+    
+    # Set servo configuration
+    python servo_settings.py set-config --center 1500 --range 270
 """
 
 import serial
@@ -42,6 +48,8 @@ COMMANDS = _constants['commands']
 SET_SERVO_OFFSETS = COMMANDS.get('SET_SERVO_OFFSETS', 64)
 GET_SERVO_OFFSETS = COMMANDS.get('GET_SERVO_OFFSETS', 65)
 SAVE_SERVO_SETTINGS = COMMANDS.get('SAVE_SERVO_SETTINGS', 66)
+GET_SERVO_CONFIG = COMMANDS.get('GET_SERVO_CONFIG', 71)
+SET_SERVO_CONFIG = COMMANDS.get('SET_SERVO_CONFIG', 72)
 
 NUM_SERVO_CHANNELS = 18
 NUM_LEGS = 6
@@ -126,6 +134,52 @@ def create_save_message():
     
     return message
 
+def create_get_config_message():
+    """
+    Create a GET_SERVO_CONFIG command message
+    
+    Returns:
+        bytes: Packed message ready to send
+    """
+    length = 0
+    data_bytes = []
+    
+    # Calculate CRC
+    crc = calculate_crc(PREFIX, length, ID, GET_SERVO_CONFIG, data_bytes)
+    
+    # Build message: prefix + length + id + command + crc
+    message = struct.pack('B B B B B', PREFIX, length, ID, GET_SERVO_CONFIG, crc)
+    
+    return message
+
+def create_set_config_message(center_pulse, range_deg):
+    """
+    Create a SET_SERVO_CONFIG command message
+    
+    Args:
+        center_pulse: Center pulse width in microseconds (uint32_t)
+        range_deg: Servo range in degrees (float, e.g., 180, 270, 360)
+    
+    Returns:
+        bytes: Packed message ready to send
+    """
+    length = 8  # center_pulse (4) + range_deg (4)
+    
+    # Pack data: center_pulse + range_deg
+    data_bytes = []
+    data_bytes.extend(struct.pack('<I', int(center_pulse)))  # uint32_t
+    data_bytes.extend(struct.pack('<f', float(range_deg)))  # float
+    
+    # Calculate CRC
+    crc = calculate_crc(PREFIX, length, ID, SET_SERVO_CONFIG, data_bytes)
+    
+    # Build message: prefix + length + id + command + data + crc
+    message = struct.pack('B B B B', PREFIX, length, ID, SET_SERVO_CONFIG)
+    message += bytes(data_bytes)
+    message += struct.pack('B', crc)
+    
+    return message
+
 def parse_message(data):
     """
     Parse a command message from received data
@@ -195,6 +249,28 @@ def parse_offsets_response(data_bytes):
         offset += 4
     
     return (servo_channel, count, offsets)
+
+def parse_config_response(data_bytes):
+    """
+    Parse GET_SERVO_CONFIG response
+    Format: [center_pulse (4 bytes uint32_t)] [range_deg (4 bytes float)] 
+            [min_pulse (4 bytes uint32_t)] [max_pulse (4 bytes uint32_t)] 
+            [max_angle (4 bytes float)]
+    
+    Returns:
+        tuple: (center_pulse, range_deg, min_pulse, max_pulse, max_angle) or None if invalid
+    """
+    if len(data_bytes) < 20:
+        return None
+    
+    # Extract values
+    center_pulse = struct.unpack('<I', bytes(data_bytes[0:4]))[0]
+    range_deg = struct.unpack('<f', bytes(data_bytes[4:8]))[0]
+    min_pulse = struct.unpack('<I', bytes(data_bytes[8:12]))[0]
+    max_pulse = struct.unpack('<I', bytes(data_bytes[12:16]))[0]
+    max_angle = struct.unpack('<f', bytes(data_bytes[16:20]))[0]
+    
+    return (center_pulse, range_deg, min_pulse, max_pulse, max_angle)
 
 def read_response(ser, timeout=3.0):
     """
@@ -458,9 +534,109 @@ def cmd_save(args):
         print("\nInterrupted")
         sys.exit(1)
 
+def cmd_read_config(args):
+    """Handle read-config command"""
+    print("Reading servo configuration...")
+    
+    message = create_get_config_message()
+    
+    try:
+        with serial.Serial(args.port, 115200, timeout=3) as ser:
+            ser.reset_input_buffer()
+            
+            if args.verbose:
+                print(f"Sending GET_SERVO_CONFIG command...")
+            
+            ser.write(message)
+            ser.flush()
+            
+            if args.verbose:
+                print(f"Sent message ({len(message)} bytes): {' '.join(f'{b:02X}' for b in message)}")
+                print("Waiting for response...")
+            
+            time.sleep(0.2)
+            
+            command, data_bytes = read_response(ser, timeout=3.0)
+            
+            if command == GET_SERVO_CONFIG and data_bytes:
+                parsed = parse_config_response(data_bytes)
+                if parsed:
+                    center_pulse, range_deg, min_pulse, max_pulse, max_angle = parsed
+                    min_angle = -max_angle  # Calculate min from max (symmetric)
+                    print("\nServo Configuration:")
+                    print("=" * 50)
+                    print(f"Center Pulse:  {center_pulse:4d} μs")
+                    print(f"Range:        {range_deg:6.1f} deg")
+                    print(f"Max Angle:    {max_angle:8.4f} rad ({max_angle*180/3.14159:7.2f} deg)")
+                    print(f"Min Angle:    {min_angle:8.4f} rad ({min_angle*180/3.14159:7.2f} deg)")
+                    print(f"Min Pulse:    {min_pulse:4d} μs")
+                    print(f"Max Pulse:    {max_pulse:4d} μs")
+                    print(f"Pulse Range:  {max_pulse - min_pulse:4d} μs")
+                else:
+                    print("Error: Failed to parse response")
+                    if args.verbose:
+                        print(f"Data bytes ({len(data_bytes)}): {data_bytes[:min(50, len(data_bytes))]}")
+                    sys.exit(1)
+            elif command is not None:
+                print(f"Error: Received unexpected command {command} (expected {GET_SERVO_CONFIG})")
+                sys.exit(1)
+            else:
+                print("Error: No valid response received")
+                sys.exit(1)
+                
+    except serial.SerialException as e:
+        print(f"Serial port error: {e}")
+        sys.exit(1)
+    except KeyboardInterrupt:
+        print("\nInterrupted")
+        sys.exit(1)
+
+def cmd_set_config(args):
+    """Handle set-config command"""
+    if args.center is None or args.range is None:
+        print("Error: --center and --range are required")
+        sys.exit(1)
+    
+    center_pulse = int(args.center)
+    range_deg = float(args.range)
+    
+    if range_deg <= 0.0 or range_deg > 360.0:
+        print("Error: range must be between 0 and 360 degrees")
+        sys.exit(1)
+    
+    max_angle_deg = range_deg / 2.0
+    min_angle_deg = -max_angle_deg
+    
+    print(f"Setting servo configuration...")
+    print(f"  Center Pulse: {center_pulse} μs")
+    print(f"  Range: {range_deg:.1f} deg (±{max_angle_deg:.1f} deg)")
+    
+    message = create_set_config_message(center_pulse, range_deg)
+    
+    try:
+        with serial.Serial(args.port, 115200, timeout=2) as ser:
+            ser.reset_input_buffer()
+            ser.write(message)
+            time.sleep(0.1)  # Give device time to process
+            
+            print("✓ Servo configuration set successfully")
+            
+            if args.verbose:
+                print(f"\nSent message:")
+                print(f"  Center pulse: {center_pulse}")
+                print(f"  Max angle: {max_angle}")
+                print(f"  Min angle: {min_angle}")
+                
+    except serial.SerialException as e:
+        print(f"Serial port error: {e}")
+        sys.exit(1)
+    except KeyboardInterrupt:
+        print("\nInterrupted")
+        sys.exit(1)
+
 def main():
     parser = argparse.ArgumentParser(
-        description='Manage servo angle offsets',
+        description='Manage servo angle offsets and configuration',
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__
     )
@@ -496,6 +672,16 @@ def main():
     # Save command
     save_parser = subparsers.add_parser('save', help='Save offsets to flash')
     
+    # Read config command
+    read_config_parser = subparsers.add_parser('read-config', help='Read servo configuration (range and pulses)')
+    
+    # Set config command
+    set_config_parser = subparsers.add_parser('set-config', help='Set servo configuration')
+    set_config_parser.add_argument('--center', type=int, metavar='PULSE',
+                                  help='Center pulse width in microseconds (e.g., 1500)')
+    set_config_parser.add_argument('--range', type=float, metavar='DEGREES',
+                                  help='Servo range in degrees (e.g., 180, 270, 360)')
+    
     args = parser.parse_args()
     
     if args.command == 'read':
@@ -504,6 +690,10 @@ def main():
         cmd_write(args)
     elif args.command == 'save':
         cmd_save(args)
+    elif args.command == 'read-config':
+        cmd_read_config(args)
+    elif args.command == 'set-config':
+        cmd_set_config(args)
     else:
         parser.print_help()
         sys.exit(1)

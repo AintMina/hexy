@@ -37,6 +37,7 @@ LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 #include "adc_thread.h"
 #include "servo_controller.h"
 #include "zbus_message.h"
+#include "shared_data.h"
 
 #include <zephyr/zbus/zbus.h>
 
@@ -44,6 +45,15 @@ int main(void) {
 	int ret;
 
 	LOG_INF("Initializing Servo2350...");
+
+	/* Initialize shared data module early (before other modules) */
+	ret = shared_data_init();
+	if (ret != 0) {
+		LOG_ERR("Failed to initialize shared data: %d", ret);
+		/* Continue anyway - shared data is critical but system may still function */
+	} else {
+		LOG_INF("Shared data module initialized");
+	}
 
 	/* Initialize LED driver */
 	ret = led_init();

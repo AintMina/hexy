@@ -102,5 +102,16 @@ int servo_set_all_angles(const float angles[NUM_SERVO_CHANNELS]);
  */
 int servo_set_leg_angles(uint8_t leg_num, const float angles[3]);
 
+/**
+ * @brief Refresh cached servo configuration from shared_data
+ * 
+ * Fetches the current servo configuration values from shared_data and
+ * updates the local cache. This should be called after modifying
+ * servo configuration values in shared_data.
+ * 
+ * @return 0 on success, negative error code on failure
+ */
+int servo_controller_refresh_config(void);
+
 #endif /* SERVO_CONTROLLER_H */
 
