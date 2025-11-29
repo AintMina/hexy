@@ -1,5 +1,4 @@
 #include "adc_thread.h"
-#include "mode_handler.h"
 #include "zbus_message.h"
 #include "command_message.h"
 #include "mux.h"
@@ -209,15 +208,6 @@ static int adc_thread_create(void) {
 		return -ENOMEM;
 	}
 
-	/* Register thread with mode handler */
-	int ret = mode_register_thread("adc_thread", adc_thread_id);
-	if (ret != 0) {
-		LOG_ERR("Failed to register ADC thread: %d", ret);
-		k_thread_abort(adc_thread_id);
-		adc_thread_id = NULL;
-		return ret;
-	}
-
 	return 0;
 }
 
@@ -396,21 +386,20 @@ int adc_thread_init(void) {
 		return ret;
 	}
 
-	/* Check initial mode and create thread if needed */
-	enum mode_e initial_mode = get_mode();
-	if (initial_mode != MODE_SLEEP && initial_mode != MODE_IDLE) {
-		ret = adc_thread_create();
-		if (ret != 0) {
-			LOG_ERR("Failed to create ADC thread: %d", ret);
-			return ret;
-		}
-		/* Thread is already enabled in adc_thread_create() */
-	}
-
 	return 0;
 }
 
 int adc_thread_enable(void) {
+	/* Check if already enabled - avoid re-enabling if already running */
+	k_mutex_lock(&adc_state_mutex, K_FOREVER);
+	bool already_enabled = adc_thread_enabled;
+	k_mutex_unlock(&adc_state_mutex);
+	
+	if (already_enabled && adc_thread_id != NULL) {
+		/* Already enabled and thread exists - nothing to do */
+		return 0;
+	}
+	
 	/* Resume ADC devices for power management (if PM is enabled) */
 	// TODO: This probably needs to be in more places
 #if defined(CONFIG_PM_DEVICE) || defined(CONFIG_PM_DEVICE_RUNTIME)

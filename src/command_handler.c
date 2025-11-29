@@ -205,7 +205,28 @@ int command_handler_process(struct command_message_t *msg) {
 
 		case LEDS: {
 			if (msg->length >= 1) {
-				if (msg->length >= 2) {
+				if (msg->length == 1) {
+					/* Bitfield format: data[0] is bitmask
+					 * bit 0 = LED0, bit 1 = LED1
+					 * 0x01 = LED0 on, 0x02 = LED1 on, 0x03 = both on, 0x00 = both off
+					 */
+					uint8_t bitfield = msg->data[0];
+					
+					/* Update LED0 (bit 0) */
+					struct leds_message leds_msg0 = {
+						.led_id = 0,
+						.led_value = (bitfield & 0x01) != 0
+					};
+					zbus_chan_pub(&leds_chan, &leds_msg0, K_NO_WAIT);
+					
+					/* Update LED1 (bit 1) */
+					struct leds_message leds_msg1 = {
+						.led_id = 1,
+						.led_value = (bitfield & 0x02) != 0
+					};
+					zbus_chan_pub(&leds_chan, &leds_msg1, K_NO_WAIT);
+				} else if (msg->length >= 2) {
+					/* Individual LED format: data[0] = led_id, data[1] = led_value */
 					uint8_t led_id = msg->data[0];
 					bool led_value = msg->data[1] != 0;
 					

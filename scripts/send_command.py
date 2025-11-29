@@ -62,19 +62,18 @@ def parse_data_value(value_str):
     """Parse a data value from string (supports decimal, hex 0xNN, binary 0bNNNN, or float)"""
     value_str = value_str.strip()
     
-    # Try float first
-    try:
-        return float(value_str)
-    except ValueError:
-        pass
-    
-    # Then try integer formats
+    # Try integer formats first (hex, binary, or decimal)
     if value_str.startswith('0x') or value_str.startswith('0X'):
         return int(value_str, 16)
     elif value_str.startswith('0b') or value_str.startswith('0B'):
         return int(value_str, 2)
     else:
-        return int(value_str)
+        # Try integer first, then float if it has a decimal point
+        try:
+            return int(value_str)
+        except ValueError:
+            # If int fails, try float (e.g., "3.14")
+            return float(value_str)
 
 def parse_command(command_str):
     """
@@ -111,13 +110,6 @@ def create_command_message(command, data_list):
             data_bytes.append(value & 0xFF)
     
     length = len(data_bytes)
-    
-    # Convert data to bytes
-    data_bytes = []
-    for value in data_list:
-        if value < 0 or value > 255:
-            raise ValueError(f"Data value out of range (0-255): {value}")
-        data_bytes.append(value & 0xFF)
     
     # Calculate CRC
     crc = calculate_crc(PREFIX, length, ID, command, data_bytes)

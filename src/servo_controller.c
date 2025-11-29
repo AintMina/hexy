@@ -1,5 +1,4 @@
 #include "servo_controller.h"
-#include "mode_handler.h"
 #include "zbus_message.h"
 #include "shared_data.h"
 
@@ -211,15 +210,6 @@ static int servo_controller_thread_create(void) {
 		return -ENOMEM;
 	}
 
-	/* Register thread with mode handler */
-	int ret = mode_register_thread("servo_controller", servo_controller_thread_id);
-	if (ret != 0) {
-		LOG_ERR("Failed to register servo controller thread: %d", ret);
-		k_thread_abort(servo_controller_thread_id);
-		servo_controller_thread_id = NULL;
-		return ret;
-	}
-
 	return 0;
 }
 
@@ -357,17 +347,6 @@ int servo_controller_init(void) {
 	if (ret != 0) {
 		LOG_ERR("Failed to add servo update listener: %d", ret);
 		return ret;
-	}
-
-	/* Check initial mode and create thread if needed */
-	enum mode_e initial_mode = get_mode();
-	if (initial_mode != MODE_SLEEP && initial_mode != MODE_IDLE) {
-		ret = servo_controller_thread_create();
-		if (ret != 0) {
-			LOG_ERR("Failed to create servo controller thread: %d", ret);
-			return ret;
-		}
-		/* Thread is already enabled in servo_controller_thread_create() */
 	}
 
 	return 0;

@@ -1,5 +1,4 @@
 #include "test_led_blink.h"
-#include "mode_handler.h"
 #include "zbus_message.h"
 
 #include <zephyr/kernel.h>
@@ -31,26 +30,20 @@ static void test_led_blink_thread_entry(void *p1, void *p2, void *p3)
 	LOG_INF("Test LED blink thread started");
 
 	while (1) {
-		/* Check current mode */
-		enum mode_e mode = get_mode();
+		/* Toggle LED0 via ZBUS */
+		static bool led_state = false;
+		led_state = !led_state;
 
-		/* Only blink LED in active modes (not SLEEP or IDLE) */
-		if (mode != MODE_SLEEP && mode != MODE_IDLE) {
-			/* Toggle LED0 via ZBUS */
-			static bool led_state = false;
-			led_state = !led_state;
+		struct leds_message leds_msg = {
+			.led_id = 0,        /* LED0 */
+			.led_value = led_state
+		};
 
-			struct leds_message leds_msg = {
-				.led_id = 0,        /* LED0 */
-				.led_value = led_state
-			};
-
-			int ret = zbus_chan_pub(&leds_chan, &leds_msg, K_MSEC(100));
-			if (ret != 0) {
-				LOG_ERR("Failed to publish LED message: %d", ret);
-			} else {
-				LOG_DBG("LED0 toggled: %s", led_state ? "ON" : "OFF");
-			}
+		int ret = zbus_chan_pub(&leds_chan, &leds_msg, K_MSEC(100));
+		if (ret != 0) {
+			LOG_ERR("Failed to publish LED message: %d", ret);
+		} else {
+			LOG_DBG("LED0 toggled: %s", led_state ? "ON" : "OFF");
 		}
 
 		/* Sleep for 500ms */
@@ -88,16 +81,7 @@ static int test_led_blink_thread_create(void)
 		return -ENOMEM;
 	}
 
-	/* Register thread with mode handler */
-	int ret = mode_register_thread("test_led_blink", test_led_blink_thread_id);
-	if (ret != 0) {
-		LOG_ERR("Failed to register test LED blink thread: %d", ret);
-		k_thread_abort(test_led_blink_thread_id);
-		test_led_blink_thread_id = NULL;
-		return ret;
-	}
-
-	LOG_INF("Test LED blink thread created and registered");
+	LOG_INF("Test LED blink thread created");
 	return 0;
 }
 
@@ -153,16 +137,6 @@ int test_led_blink_init(void)
 	if (ret != 0) {
 		LOG_ERR("Failed to add mode change listener: %d", ret);
 		return ret;
-	}
-
-	/* Check initial mode and create thread if needed */
-	enum mode_e initial_mode = get_mode();
-	if (initial_mode != MODE_SLEEP && initial_mode != MODE_IDLE) {
-		ret = test_led_blink_thread_create();
-		if (ret != 0) {
-			LOG_ERR("Failed to create test LED blink thread: %d", ret);
-			return ret;
-		}
 	}
 
 	LOG_INF("Test LED blink module initialized");
