@@ -2,6 +2,7 @@
 #include "zbus_message.h"
 #include "command_message.h"
 #include "mux.h"
+#include "shared_data.h"
 
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
@@ -31,8 +32,13 @@ static k_tid_t adc_thread_id = NULL;
 static bool adc_thread_enabled = false;
 static uint32_t adc_interval_ms = 1000; /* Default 1000ms interval */
 static uint8_t adc_average_count = 1; /* Default 1 sample (no averaging) */
-static bool adc_usb_log_enabled = false; /* Default: USB logging disabled to prevent spam */
+static bool adc_usb_log_enabled = true; /* Default: USB logging disabled to prevent spam */
+static bool adc_angle_conversion_enabled = false; /* Default: angle conversion enabled */
 static struct k_mutex adc_state_mutex;
+
+/* ADC calibration data (loaded from shared_data in init) */
+static int16_t adc_zero[NUM_ADC_CHANNELS];
+static float adc_scale[NUM_ADC_CHANNELS];
 
 /* Number of mux channels (channels 0-15 use mux, channels 16-17 are direct) */
 #define NUM_MUX_CHANNELS 16
@@ -58,8 +64,10 @@ static void adc_thread_entry(void *p1, void *p2, void *p3) {
 		.buffer_size = sizeof(adc_buffer),
 	};
 
-	/* Array to store all ADC readings (18 channels) */
+		/* Array to store all ADC readings (18 channels) */
 	int16_t adc_values[NUM_ADC_CHANNELS];
+	/* Array to store converted angles (18 channels) */
+	float angles[NUM_ADC_CHANNELS];
 
 	while (1) {
 		/* Get all state variables in a single mutex lock for efficiency */
@@ -67,11 +75,13 @@ static void adc_thread_entry(void *p1, void *p2, void *p3) {
 		uint32_t interval = 100;
 		uint8_t average_count = 1;
 		bool usb_log_enabled = false;
+		bool angle_conversion_enabled = true;
 		k_mutex_lock(&adc_state_mutex, K_FOREVER);
 		enabled = adc_thread_enabled;
 		interval = adc_interval_ms;
 		average_count = adc_average_count;
 		usb_log_enabled = adc_usb_log_enabled;
+		angle_conversion_enabled = adc_angle_conversion_enabled;
 		k_mutex_unlock(&adc_state_mutex);
 
 		if (!enabled) {
@@ -132,13 +142,32 @@ static void adc_thread_entry(void *p1, void *p2, void *p3) {
 			}
 		}
 
+		/* Convert ADC values to angles using linear conversion (if enabled) */
+		if (angle_conversion_enabled) {
+			for (uint8_t i = 0; i < NUM_ADC_CHANNELS; i++) {
+				/* Linear conversion: angle = (adc_value - adc_zero) / adc_scale */
+				if (adc_scale[i] != 0.0f) {
+					angles[i] = ((float)adc_values[i] - (float)adc_zero[i]) / adc_scale[i];
+				} else {
+					/* Avoid division by zero - set angle to zero */
+					LOG_WRN("ADC scale is zero for channel %d, setting angle to 0", i);
+					angles[i] = 0.0f;
+				}
+			}
+		} else {
+			/* Angle conversion disabled - send raw ADC values */
+			for (uint8_t i = 0; i < NUM_ADC_CHANNELS; i++) {
+				angles[i] = (float)adc_values[i];
+			}
+		}
+
 		/* Create and publish zbus message directly (no memcpy needed) */
 		struct adc_data_message adc_msg = {
 			.timestamp_ms = timestamp,
 		};
-		/* Copy values directly into message structure */
+		/* Copy angles directly into message structure */
 		for (uint8_t i = 0; i < NUM_ADC_CHANNELS; i++) {
-			adc_msg.values[i] = adc_values[i];
+			adc_msg.angles[i] = angles[i];
 		}
 		
 		/* Always publish to adc_data_chan for internal use */
@@ -148,16 +177,16 @@ static void adc_thread_entry(void *p1, void *p2, void *p3) {
 		if (usb_log_enabled) {
 			/* Prepare USB output message - only allocate when needed */
 			struct usb_output_message usb_output_msg;
-			uint8_t data[40];
+			uint8_t data[4 + (NUM_ADC_CHANNELS * sizeof(float))];
 			
-			/* Pack data: timestamp (4 bytes) + 18 values (2 bytes each) = 40 bytes total */
+			/* Pack data: timestamp (4 bytes) + 18 angles (4 bytes each) = 76 bytes total */
 			memcpy(&data[0], &timestamp, sizeof(uint32_t));
 			for (uint8_t i = 0; i < NUM_ADC_CHANNELS; i++) {
-				memcpy(&data[4 + i * 2], &adc_values[i], sizeof(int16_t));
+				memcpy(&data[4 + i * sizeof(float)], &angles[i], sizeof(float));
 			}
 			
-			/* Create command message: 4 bytes timestamp + 36 bytes (18 values * 2) = 40 bytes */
-			command_create_message(&usb_output_msg.cmd_msg, 4 + (NUM_ADC_CHANNELS * 2), LEGS_ADC, data);
+			/* Create command message: 4 bytes timestamp + 72 bytes (18 angles * 4) = 76 bytes */
+			command_create_message(&usb_output_msg.cmd_msg, 4 + (NUM_ADC_CHANNELS * sizeof(float)), LEGS_ADC, data);
 			
 			/* Publish to USB output channel - command_create_message ensures valid message */
 			(void)zbus_chan_pub(&usb_output_chan, &usb_output_msg, K_NO_WAIT);
@@ -295,6 +324,25 @@ static void adc_usb_log_change_handler(const struct zbus_channel *chan) {
 	}
 }
 
+/**
+ * @brief ZBUS listener for ADC angle conversion changes
+ * 
+ * Updates the ADC angle conversion setting when a SET_ADC_ANGLE_CONVERSION message is received.
+ */
+static void adc_angle_conversion_change_handler(const struct zbus_channel *chan) {
+	const struct set_adc_angle_conversion_message *msg;
+
+	msg = zbus_chan_const_msg(chan);
+	if (msg == NULL) {
+		return;
+	}
+
+	int ret = adc_thread_set_angle_conversion(msg->enable);
+	if (ret != 0) {
+		LOG_ERR("Failed to set ADC angle conversion to %d: %d", msg->enable, ret);
+	}
+}
+
 /* ZBUS listener for mode changes */
 ZBUS_LISTENER_DEFINE(adc_mode_change_listener, mode_change_handler);
 
@@ -307,11 +355,28 @@ ZBUS_LISTENER_DEFINE(adc_average_count_change_listener, adc_average_count_change
 /* ZBUS listener for ADC USB log changes */
 ZBUS_LISTENER_DEFINE(adc_usb_log_change_listener, adc_usb_log_change_handler);
 
+/* ZBUS listener for ADC angle conversion changes */
+ZBUS_LISTENER_DEFINE(adc_angle_conversion_change_listener, adc_angle_conversion_change_handler);
+
 int adc_thread_init(void) {
 	int ret;
 
 	/* Initialize mutex */
 	k_mutex_init(&adc_state_mutex);
+
+	/* Load ADC calibration data from shared_data */
+	ret = shared_data_get_all_adc_calibration(adc_zero, adc_scale);
+	if (ret != 0) {
+		LOG_ERR("Failed to load ADC calibration data: %d", ret);
+		/* Use default values if loading fails */
+		for (uint8_t i = 0; i < NUM_ADC_CHANNELS; i++) {
+			adc_zero[i] = 2048;
+			adc_scale[i] = 2048.0f / 2.356f;
+		}
+		LOG_WRN("Using default ADC calibration values");
+	} else {
+		LOG_INF("ADC calibration data loaded from shared_data");
+	}
 
 	/* Check if zephyr,user node exists and has io-channels */
 	if (!DT_NODE_EXISTS(ZEPHYR_USER_NODE) ||
@@ -383,6 +448,13 @@ int adc_thread_init(void) {
 	ret = zbus_chan_add_obs(&set_adc_usb_log_chan, &adc_usb_log_change_listener, K_MSEC(200));
 	if (ret != 0) {
 		LOG_ERR("Failed to add ADC USB log change listener: %d", ret);
+		return ret;
+	}
+
+	/* Add listener to ADC angle conversion change channel */
+	ret = zbus_chan_add_obs(&set_adc_angle_conversion_chan, &adc_angle_conversion_change_listener, K_MSEC(200));
+	if (ret != 0) {
+		LOG_ERR("Failed to add ADC angle conversion change listener: %d", ret);
 		return ret;
 	}
 
@@ -515,6 +587,21 @@ bool adc_thread_get_usb_log(void) {
 	bool enabled;
 	k_mutex_lock(&adc_state_mutex, K_FOREVER);
 	enabled = adc_usb_log_enabled;
+	k_mutex_unlock(&adc_state_mutex);
+	return enabled;
+}
+
+int adc_thread_set_angle_conversion(bool enable) {
+	k_mutex_lock(&adc_state_mutex, K_FOREVER);
+	adc_angle_conversion_enabled = enable;
+	k_mutex_unlock(&adc_state_mutex);
+	return 0;
+}
+
+bool adc_thread_get_angle_conversion(void) {
+	bool enabled;
+	k_mutex_lock(&adc_state_mutex, K_FOREVER);
+	enabled = adc_angle_conversion_enabled;
 	k_mutex_unlock(&adc_state_mutex);
 	return enabled;
 }

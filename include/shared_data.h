@@ -360,6 +360,54 @@ int shared_data_get_robot_delta_position(float delta_position[3]);
  */
 int shared_data_set_robot_delta_position(const float delta_position[3]);
 
+/* ADC calibration accessors */
+
+/**
+ * @brief Get ADC calibration data for a channel
+ * 
+ * Thread-safe read of ADC calibration data (zero point and scale).
+ * 
+ * @param channel ADC channel (0-17)
+ * @param adc_zero Output pointer to store ADC value at zero angle
+ * @param adc_scale Output pointer to store ADC units per radian
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_get_adc_calibration(uint8_t channel, int16_t *adc_zero, float *adc_scale);
+
+/**
+ * @brief Set ADC calibration data for a channel
+ * 
+ * Thread-safe write of ADC calibration data (zero point and scale).
+ * 
+ * @param channel ADC channel (0-17)
+ * @param adc_zero ADC value at zero angle (radians)
+ * @param adc_scale ADC units per radian (can be negative)
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_set_adc_calibration(uint8_t channel, int16_t adc_zero, float adc_scale);
+
+/**
+ * @brief Get all ADC calibration data
+ * 
+ * Thread-safe read of all ADC calibration data.
+ * 
+ * @param adc_zero Output array to store ADC zero values (must be NUM_SERVO_CHANNELS in size)
+ * @param adc_scale Output array to store ADC scale values (must be NUM_SERVO_CHANNELS in size)
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_get_all_adc_calibration(int16_t adc_zero[NUM_SERVO_CHANNELS], float adc_scale[NUM_SERVO_CHANNELS]);
+
+/**
+ * @brief Set all ADC calibration data
+ * 
+ * Thread-safe write of all ADC calibration data.
+ * 
+ * @param adc_zero Input array of ADC zero values (must be NUM_SERVO_CHANNELS in size)
+ * @param adc_scale Input array of ADC scale values (must be NUM_SERVO_CHANNELS in size)
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_set_all_adc_calibration(const int16_t adc_zero[NUM_SERVO_CHANNELS], const float adc_scale[NUM_SERVO_CHANNELS]);
+
 /* Storage functions */
 
 /**

@@ -188,26 +188,31 @@ def parse_message(data):
 def parse_adc_data(data_bytes):
     """
     Parse ADC data from message data bytes
-    Format: timestamp (4 bytes uint32_t) + value0 (2 bytes int16_t) + value1 (2 bytes int16_t) + ... (18 values)
+    Format: timestamp (4 bytes uint32_t) + angle0 (4 bytes float) + angle1 (4 bytes float) + ... (18 values)
     
     Returns:
-        tuple: (timestamp_ms, values_list) where values_list contains int16_t raw ADC values
+        tuple: (timestamp_ms, values_list) where values_list contains float values (angles or raw ADC)
     """
-    if len(data_bytes) < 6:
+    # Minimum size: timestamp (4) + at least one float (4) = 8 bytes
+    if len(data_bytes) < 8:
         return None, []
     
     # Extract timestamp (4 bytes, little-endian uint32_t)
     timestamp_bytes = bytes(data_bytes[0:4])
     timestamp_ms = struct.unpack('<I', timestamp_bytes)[0]
     
-    # Extract values (each 2 bytes, little-endian int16_t) - 18 channels total
+    # Extract values (each 4 bytes, little-endian float) - 18 channels total
     values = []
     offset = 4
-    while offset + 2 <= len(data_bytes):
-        value_bytes = bytes(data_bytes[offset:offset+2])
-        value_raw = struct.unpack('<h', value_bytes)[0]  # int16_t (signed short)
-        values.append(value_raw)
-        offset += 2
+    num_channels = 18
+    for i in range(num_channels):
+        if offset + 4 <= len(data_bytes):
+            value_bytes = bytes(data_bytes[offset:offset+4])
+            value_float = struct.unpack('<f', value_bytes)[0]  # float (32-bit)
+            values.append(value_float)
+            offset += 4
+        else:
+            break
     
     return timestamp_ms, values
 
@@ -321,7 +326,7 @@ def main():
             csv_writer = csv.writer(csv_file)
             
             # Write CSV header
-            csv_writer.writerow(['timestamp_ms', 'channel', 'value_raw'])
+            csv_writer.writerow(['timestamp_ms', 'channel', 'value'])
             
             # Message parsing state
             rx_buffer = bytearray()

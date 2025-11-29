@@ -67,6 +67,8 @@ enum commands_e {
     SET_ADC_INTERVAL,
     SET_ADC_AVERAGE_COUNT,
     SET_ADC_USB_LOG,
+    SET_ADC_ANGLE_CONVERSION,
+    SET_ADC_CALIBRATION,
     ENABLE_SERVO_CONTROLLER,
     GET_SERVO_CONFIG,
     SET_SERVO_CONFIG,
@@ -88,12 +90,12 @@ struct command_message_t {
     uint8_t length;
     uint8_t id;
     uint8_t command;
-    uint8_t data[75];  /* Increased to 75 to fit 18 servo offsets (2 + 18*4 = 74 bytes) + CRC at data[74] */
+    uint8_t data[80];  /* Increased to 80 to fit ADC angles (4 timestamp + 18*4 angles = 76 bytes) + CRC at data[76] */
     uint8_t crc;
 }__attribute__((packed));
 
 void command_message_init(struct command_message_t *msg);
-void command_create_message(struct command_message_t *msg, uint8_t length, enum commands_e command, uint8_t data[32]);
+void command_create_message(struct command_message_t *msg, uint8_t length, enum commands_e command, uint8_t data[80]);
 uint8_t command_calculate_crc(struct command_message_t *msg);
 
 #endif

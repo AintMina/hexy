@@ -469,6 +469,59 @@ int command_handler_process(struct command_message_t *msg) {
 			break;
 		}
 
+		case SET_ADC_ANGLE_CONVERSION: {
+			if (msg->length >= 1) {
+				bool enable = msg->data[0] != 0;
+				
+				struct set_adc_angle_conversion_message angle_conv_msg = {
+					.enable = enable
+				};
+				
+				zbus_chan_pub(&set_adc_angle_conversion_chan, &angle_conv_msg, K_NO_WAIT);
+			} else {
+				LOG_WRN("SET_ADC_ANGLE_CONVERSION command received with insufficient data");
+				return -EINVAL;
+			}
+			break;
+		}
+
+		case SET_ADC_CALIBRATION: {
+			/* SET_ADC_CALIBRATION: Set calibration for one channel
+			 * Format: channel (1 byte) + adc_zero (2 bytes int16_t) + adc_scale (4 bytes float)
+			 * Total: 7 bytes
+			 */
+			if (msg->length >= 7) {
+				uint8_t channel = msg->data[0];
+				
+				/* Extract adc_zero (int16_t, little-endian) */
+				int16_t adc_zero = 0;
+				adc_zero |= ((int16_t)msg->data[1]) << 0;
+				adc_zero |= ((int16_t)msg->data[2]) << 8;
+				
+				/* Extract adc_scale (float, little-endian) */
+				float adc_scale = 0.0f;
+				memcpy(&adc_scale, &msg->data[3], sizeof(float));
+				
+				if (channel >= NUM_SERVO_CHANNELS) {
+					LOG_ERR("SET_ADC_CALIBRATION: Invalid channel %d (max: %d)", channel, NUM_SERVO_CHANNELS - 1);
+					return -EINVAL;
+				}
+				
+				int ret = shared_data_set_adc_calibration(channel, adc_zero, adc_scale);
+				if (ret == 0) {
+					LOG_INF("SET_ADC_CALIBRATION: Channel %d: adc_zero=%d, adc_scale=%.3f", 
+					        channel, adc_zero, adc_scale);
+				} else {
+					LOG_ERR("SET_ADC_CALIBRATION: Failed to set calibration for channel %d: %d", channel, ret);
+					return ret;
+				}
+			} else {
+				LOG_WRN("SET_ADC_CALIBRATION command received with insufficient data (need 7 bytes, got %d)", msg->length);
+				return -EINVAL;
+			}
+			break;
+		}
+
 		case ENABLE_SERVO_CONTROLLER: {
 			if (msg->length >= 1) {
 				bool enable = msg->data[0] != 0;

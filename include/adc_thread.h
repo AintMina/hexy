@@ -103,5 +103,23 @@ int adc_thread_set_usb_log(bool enable);
  */
 bool adc_thread_get_usb_log(void);
 
+/**
+ * @brief Set the ADC angle conversion state
+ * 
+ * Enables or disables conversion of ADC values to angles. When enabled, ADC readings
+ * are converted to angles using calibration data. When disabled, all angles are set to zero.
+ * 
+ * @param enable true to enable angle conversion, false to disable
+ * @return 0 on success, negative error code on failure
+ */
+int adc_thread_set_angle_conversion(bool enable);
+
+/**
+ * @brief Get the ADC angle conversion state
+ * 
+ * @return true if angle conversion is enabled, false otherwise
+ */
+bool adc_thread_get_angle_conversion(void);
+
 #endif /* ADC_THREAD_H */
 

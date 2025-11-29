@@ -45,7 +45,7 @@ def plot_adc_data(csv_file, save_path=None, title=None, figsize=(12, 6)):
         sys.exit(1)
     
     # Validate required columns
-    required_cols = ['timestamp_ms', 'channel', 'value_raw']
+    required_cols = ['timestamp_ms', 'channel', 'value']
     missing_cols = [col for col in required_cols if col not in df.columns]
     if missing_cols:
         print(f"Error: Missing required columns: {missing_cols}")
@@ -127,7 +127,7 @@ def plot_adc_data(csv_file, save_path=None, title=None, figsize=(12, 6)):
     ax.set_facecolor('#1e1e1e')
     
     # Plot ADC values
-    ax.plot(df['time_relative'], df['value_raw'], 
+    ax.plot(df['time_relative'], df['value'], 
             color='#00d9ff', linewidth=1.5, alpha=0.9, label=f'Channel {channel}')
     
     # Customize plot
@@ -155,10 +155,10 @@ def plot_adc_data(csv_file, save_path=None, title=None, figsize=(12, 6)):
     ax.tick_params(colors='#cccccc', labelsize=10)
     
     # Add statistics text box
-    mean_val = df['value_raw'].mean()
-    std_val = df['value_raw'].std()
-    min_val = df['value_raw'].min()
-    max_val = df['value_raw'].max()
+    mean_val = df['value'].mean()
+    std_val = df['value'].std()
+    min_val = df['value'].min()
+    max_val = df['value'].max()
     duration = df['time_relative'].iloc[-1]
     sample_count = len(df)
     sample_rate = sample_count / duration if duration > 0 else 0

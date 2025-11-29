@@ -126,7 +126,7 @@ ZBUS_CHAN_DEFINE(
 	NULL,
 	NULL,
 	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
-	ZBUS_MSG_INIT(.timestamp_ms = 0, .values = {0})
+	ZBUS_MSG_INIT(.timestamp_ms = 0, .angles = {0})  /* Initialize all angles to 0 */
 );
 
 ZBUS_CHAN_DEFINE(
@@ -136,6 +136,15 @@ ZBUS_CHAN_DEFINE(
 	NULL,
 	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
 	ZBUS_MSG_INIT(.enable = false)  /* Default: USB logging disabled to prevent spam */
+);
+
+ZBUS_CHAN_DEFINE(
+	set_adc_angle_conversion_chan,
+	struct set_adc_angle_conversion_message,
+	NULL,
+	NULL,
+	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
+	ZBUS_MSG_INIT(.enable = true)  /* Default: angle conversion enabled */
 );
 
 ZBUS_CHAN_DEFINE(

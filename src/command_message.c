@@ -9,7 +9,7 @@ void command_message_init(struct command_message_t *msg) {
     msg->prefix = PREFIX;
 }
 
-void command_create_message(struct command_message_t *msg, uint8_t length, enum commands_e command, uint8_t data[40]) {
+void command_create_message(struct command_message_t *msg, uint8_t length, enum commands_e command, uint8_t data[80]) {
     /* Ensure length doesn't exceed available space (need 1 byte for CRC at data[length]) */
     if (length > sizeof(msg->data) - 1) {
         /* This should never happen, but check to prevent buffer overflow */

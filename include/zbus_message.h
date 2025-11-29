@@ -85,7 +85,7 @@ struct set_adc_average_count_message {
 #define NUM_ADC_CHANNELS 18
 struct adc_data_message {
 	uint32_t timestamp_ms;  /* Timestamp in milliseconds */
-	int16_t values[NUM_ADC_CHANNELS];  /* 18 ADC channel values */
+	float angles[NUM_ADC_CHANNELS];  /* 18 servo angles in radians (converted from ADC) */
 };
 
 /* USB output message - any thread can publish to this channel to send data over USB */
@@ -96,6 +96,11 @@ struct usb_output_message {
 /* SET_ADC_USB_LOG command message */
 struct set_adc_usb_log_message {
 	bool enable;  /* Enable (true) or disable (false) ADC USB logging */
+};
+
+/* SET_ADC_ANGLE_CONVERSION command message */
+struct set_adc_angle_conversion_message {
+	bool enable;  /* Enable (true) or disable (false) ADC to angle conversion */
 };
 
 /* ENABLE_SERVO_CONTROLLER command message */
@@ -131,6 +136,7 @@ ZBUS_CHAN_DECLARE(
 	set_adc_interval_chan,
 	set_adc_average_count_chan,
 	set_adc_usb_log_chan,
+	set_adc_angle_conversion_chan,
 	ENABLE_SERVO_CONTROLLER_chan,
 	set_joints_chan,
 	servo_update_chan,
