@@ -35,11 +35,6 @@ struct current_response_message {
 	float current;
 };
 
-/* SET_MODE command message */
-struct set_mode_message {
-	uint8_t mode;
-};
-
 /* ENABLE_LEG command message */
 struct enable_leg_message {
 	uint8_t leg_num;
@@ -123,7 +118,6 @@ struct servo_update_message {
 /* Channel definitions are in src/zbus_message.c */
 ZBUS_CHAN_DECLARE(
 	leds_chan,
-	set_mode_chan,
 	enable_leg_chan,
 	set_servo_offsets_chan,
 	save_servo_settings_chan,

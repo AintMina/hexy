@@ -20,7 +20,7 @@ LOG_MODULE_REGISTER(servo_controller, LOG_LEVEL_INF);
 K_THREAD_STACK_DEFINE(servo_controller_thread_stack, SERVO_CONTROLLER_THREAD_STACK_SIZE);
 static struct k_thread servo_controller_thread_data;
 
-/* Thread ID - static to this module, registered with mode handler */
+/* Thread ID - static to this module */
 static k_tid_t servo_controller_thread_id = NULL;
 
 /* Thread state */
@@ -181,7 +181,7 @@ static void servo_controller_thread_entry(void *p1, void *p2, void *p3) {
 /**
  * @brief Create and start the servo controller thread
  * 
- * This function creates the thread and registers it with the mode handler.
+ * This function creates the thread.
  */
 static int servo_controller_thread_create(void) {
 	if (servo_controller_thread_id != NULL) {
@@ -214,33 +214,6 @@ static int servo_controller_thread_create(void) {
 }
 
 /**
- * @brief ZBUS listener for mode changes
- * 
- * When mode changes, recreate the thread if needed.
- */
-static void mode_change_handler(const struct zbus_channel *chan) {
-	const struct set_mode_message *msg;
-
-	msg = zbus_chan_const_msg(chan);
-	if (msg == NULL) {
-		return;
-	}
-
-	enum mode_e new_mode = (enum mode_e)msg->mode;
-
-	/* For active modes, ensure thread exists (recreate if it was aborted) */
-	if (new_mode != MODE_SLEEP) {
-		if (servo_controller_thread_id == NULL) {
-			servo_controller_thread_create();
-		} else if (!servo_controller_is_enabled()) {
-			servo_controller_enable();
-		}
-	} else if (servo_controller_thread_id != NULL) {
-		servo_controller_disable();
-	}
-}
-
-/**
  * @brief ZBUS listener for set servo controller messages
  */
 static void ENABLE_SERVO_CONTROLLER_handler(const struct zbus_channel *chan) {
@@ -264,9 +237,6 @@ static void ENABLE_SERVO_CONTROLLER_handler(const struct zbus_channel *chan) {
 		}
 	}
 }
-
-/* ZBUS listener for mode changes */
-ZBUS_LISTENER_DEFINE(servo_controller_mode_change_listener, mode_change_handler);
 
 /**
  * @brief ZBUS listener for servo update messages
@@ -326,13 +296,6 @@ int servo_controller_init(void) {
 			LOG_ERR("Failed to initialize PWM for servo %d: %d", ch + 1, ret);
 			return ret;
 		}
-	}
-
-	/* Add listener to mode change channel */
-	ret = zbus_chan_add_obs(&set_mode_chan, &servo_controller_mode_change_listener, K_MSEC(200));
-	if (ret != 0) {
-		LOG_ERR("Failed to add mode change listener: %d", ret);
-		return ret;
 	}
 
 	/* Add listener to set servo controller channel */

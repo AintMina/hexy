@@ -32,7 +32,6 @@ LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 #include "usb.h"
 #include "command_message.h"
 #include "led.h"
-#include "test_led_blink.h"
 #include "adc_thread.h"
 #include "servo_controller.h"
 #include "zbus_message.h"
@@ -74,15 +73,6 @@ int main(void) {
 		}
 	}
 	LOG_INF("USB initialized");
-
-	/* Initialize test LED blink module */
-	ret = test_led_blink_init();
-	if (ret != 0) {
-		LOG_ERR("Failed to initialize test LED blink: %d", ret);
-		/* Continue anyway - test module is not critical */
-	} else {
-		LOG_INF("Test LED blink module initialized");
-	}
 
 	/* Initialize ADC thread module */
 	ret = adc_thread_init();

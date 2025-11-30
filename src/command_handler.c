@@ -261,29 +261,6 @@ int command_handler_process(struct command_message_t *msg) {
 			break;
 		}
 
-		case SET_MODE: {
-			if (msg->length >= 1) {
-				uint8_t mode = msg->data[0];
-				
-				/* Validate mode is within valid range */
-				if (mode >= MODE_NR_MODES) {
-					LOG_ERR("Invalid mode received: %d (max: %d)", mode, MODE_NR_MODES - 1);
-					return -EINVAL;
-				}
-				
-				/* Publish mode change to ZBUS */
-				struct set_mode_message set_mode_msg = {
-					.mode = mode
-				};
-				
-				zbus_chan_pub(&set_mode_chan, &set_mode_msg, K_NO_WAIT);
-			} else {
-				LOG_WRN("SET_MODE command received with insufficient data");
-				return -EINVAL;
-			}
-			break;
-		}
-
 		case ENABLE_LEG: {
 			// TODO: Handle ENABLE_LEG command
 			LOG_INF("ENABLE_LEG command received");

@@ -25,7 +25,7 @@ LOG_MODULE_REGISTER(adc_thread, LOG_LEVEL_INF);
 K_THREAD_STACK_DEFINE(adc_thread_stack, ADC_THREAD_STACK_SIZE);
 static struct k_thread adc_thread_data;
 
-/* Thread ID - static to this module, registered with mode handler */
+/* Thread ID - static to this module */
 static k_tid_t adc_thread_id = NULL;
 
 /* Thread state */
@@ -208,7 +208,7 @@ static void adc_thread_entry(void *p1, void *p2, void *p3) {
 /**
  * @brief Create and start the ADC thread
  * 
- * This function creates the thread and registers it with the mode handler.
+ * This function creates the thread.
  */
 static int adc_thread_create(void) {
 	if (adc_thread_id != NULL) {
@@ -238,33 +238,6 @@ static int adc_thread_create(void) {
 	}
 
 	return 0;
-}
-
-/**
- * @brief ZBUS listener for mode changes
- * 
- * When mode changes, recreate the thread if needed.
- */
-static void mode_change_handler(const struct zbus_channel *chan) {
-	const struct set_mode_message *msg;
-
-	msg = zbus_chan_const_msg(chan);
-	if (msg == NULL) {
-		return;
-	}
-
-	enum mode_e new_mode = (enum mode_e)msg->mode;
-
-	/* For active modes, ensure thread exists (recreate if it was aborted) */
-	if (new_mode != MODE_SLEEP) {
-		if (adc_thread_id == NULL) {
-			adc_thread_create();
-		} else if (!adc_thread_is_enabled()) {
-			adc_thread_enable();
-		}
-	} else if (adc_thread_id != NULL) {
-		adc_thread_disable();
-	}
 }
 
 /**
@@ -343,9 +316,6 @@ static void adc_angle_conversion_change_handler(const struct zbus_channel *chan)
 	}
 }
 
-/* ZBUS listener for mode changes */
-ZBUS_LISTENER_DEFINE(adc_mode_change_listener, mode_change_handler);
-
 /* ZBUS listener for ADC interval changes */
 ZBUS_LISTENER_DEFINE(adc_interval_change_listener, adc_interval_change_handler);
 
@@ -420,13 +390,6 @@ int adc_thread_init(void) {
 	ret = adc_channel_setup_dt(&adc3_spec);
 	if (ret != 0) {
 		LOG_ERR("Failed to setup ADC3 channel: %d", ret);
-		return ret;
-	}
-
-	/* Add listener to mode change channel */
-	ret = zbus_chan_add_obs(&set_mode_chan, &adc_mode_change_listener, K_MSEC(200));
-	if (ret != 0) {
-		LOG_ERR("Failed to add mode change listener: %d", ret);
 		return ret;
 	}
 

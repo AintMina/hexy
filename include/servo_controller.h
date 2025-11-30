@@ -19,7 +19,7 @@
 /**
  * @brief Initialize the servo controller thread module
  * 
- * Sets up the servo controller thread and registers it with the mode handler.
+ * Sets up the servo controller thread.
  * The thread will start when enabled.
  * 
  * @return 0 on success, negative error code on failure

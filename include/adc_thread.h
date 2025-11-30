@@ -15,7 +15,7 @@
 /**
  * @brief Initialize the ADC thread module
  * 
- * Sets up the ADC thread and registers it with the mode handler.
+ * Sets up the ADC thread.
  * The thread will start reading when enabled.
  * 
  * @return 0 on success, negative error code on failure

@@ -53,13 +53,6 @@ enum commands_e {
     LEDS,
     VOLTAGE,
     CURRENT,
-    SET_MODE,
-        /* SLEEP */
-        /* IDLE */
-        /* DELTA_POSITION */
-        /* LEG_POSITION */
-        /* JOINT_POSITION */
-        /* CALIBRATION */
     ENABLE_LEG,
     SET_SERVO_OFFSETS,
     GET_SERVO_OFFSETS,
@@ -73,16 +66,6 @@ enum commands_e {
     GET_SERVO_CONFIG,
     SET_SERVO_CONFIG,
     COMMAND_ENUM_SIZE,
-};
-
-enum mode_e {
-    MODE_SLEEP,
-    MODE_IDLE,
-    MODE_DELTA_POSITION,
-    MODE_LEG_POSITION,
-    MODE_JOINT_POSITION,
-    MODE_CALIBRATION,
-    MODE_NR_MODES,
 };
 
 struct command_message_t {

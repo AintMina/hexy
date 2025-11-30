@@ -13,15 +13,6 @@ ZBUS_CHAN_DEFINE(
 );
 
 ZBUS_CHAN_DEFINE(
-	set_mode_chan,
-	struct set_mode_message,
-	NULL,
-	NULL,
-	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
-	ZBUS_MSG_INIT(.mode = MODE_IDLE)
-);
-
-ZBUS_CHAN_DEFINE(
 	enable_leg_chan,
 	struct enable_leg_message,
 	NULL,
