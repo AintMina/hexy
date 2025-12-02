@@ -4,6 +4,8 @@
 #include "adc_thread.h"
 #include "servo_controller.h"
 #include "shared_data.h"
+#include "robot_data.h"
+
 
 #include <errno.h>
 #include <zephyr/kernel.h>
@@ -12,6 +14,7 @@
 #include <string.h>
 
 LOG_MODULE_REGISTER(command_handler, LOG_LEVEL_INF);
+
 
 /**
  * @brief Process a received command message
@@ -75,32 +78,183 @@ int command_handler_process(struct command_message_t *msg) {
 		}
 
 		case MOVE: {
-			// TODO: Handle MOVE command
-			LOG_INF("MOVE command received");
+			/* MOVE command: Set all 6 elements (3 acceleration + 3 rotation)
+			 * Format: data contains 6 floats (4 bytes each) = 24 bytes total
+			 * Order: [accel_x, accel_y, accel_z, rot_x, rot_y, rot_z]
+			 */
+			if (msg->length >= (6 * sizeof(float))) {
+				float delta_position[6];
+				
+				/* Copy float data from command message */
+				memcpy(delta_position, msg->data, 6 * sizeof(float));
+				
+				/* Write to robot data structure */
+				int ret = robot_data_set_robot_delta_position_full(delta_position);
+				if (ret != 0) {
+					LOG_ERR("Failed to set robot delta position: %d", ret);
+					return ret;
+				}
+				
+				LOG_DBG("MOVE command received: accel=[%.3f, %.3f, %.3f], rot=[%.3f, %.3f, %.3f]",
+					delta_position[0], delta_position[1], delta_position[2],
+					delta_position[3], delta_position[4], delta_position[5]);
+			} else {
+				LOG_WRN("MOVE command received with insufficient data (need %d bytes, got %d)",
+					6 * sizeof(float), msg->length);
+				return -EINVAL;
+			}
 			break;
 		}
 
 		case MOVE_X: {
-			// TODO: Handle MOVE_X command
-			LOG_INF("MOVE_X command received");
+			/* MOVE_X command: Set acceleration X only
+			 * Format: data contains 1 float (4 bytes)
+			 */
+			if (msg->length >= sizeof(float)) {
+				float accel_x;
+				
+				/* Copy float data from command message */
+				memcpy(&accel_x, msg->data, sizeof(float));
+				
+				/* Get current values, update X, then set back */
+				float delta_position[6];
+				int ret = robot_data_get_robot_delta_position_full(delta_position);
+				if (ret == 0) {
+					/* Update acceleration X */
+					delta_position[0] = accel_x;
+					
+					/* Set back */
+					ret = robot_data_set_robot_delta_position_full(delta_position);
+					if (ret != 0) {
+						LOG_ERR("Failed to set robot delta position: %d", ret);
+						return ret;
+					}
+					
+					LOG_DBG("MOVE_X command received: accel_x=%.3f", accel_x);
+				} else {
+					LOG_ERR("Failed to get robot delta position: %d", ret);
+					return ret;
+				}
+			} else {
+				LOG_WRN("MOVE_X command received with insufficient data (need %d bytes, got %d)",
+					sizeof(float), msg->length);
+				return -EINVAL;
+			}
 			break;
 		}
 
 		case MOVE_Y: {
-			// TODO: Handle MOVE_Y command
-			LOG_INF("MOVE_Y command received");
+			/* MOVE_Y command: Set acceleration Y only
+			 * Format: data contains 1 float (4 bytes)
+			 */
+			if (msg->length >= sizeof(float)) {
+				float accel_y;
+				
+				/* Copy float data from command message */
+				memcpy(&accel_y, msg->data, sizeof(float));
+				
+				/* Get current values, update Y, then set back */
+				float delta_position[6];
+				int ret = robot_data_get_robot_delta_position_full(delta_position);
+				if (ret == 0) {
+					/* Update acceleration Y */
+					delta_position[1] = accel_y;
+					
+					/* Set back */
+					ret = robot_data_set_robot_delta_position_full(delta_position);
+					if (ret != 0) {
+						LOG_ERR("Failed to set robot delta position: %d", ret);
+						return ret;
+					}
+					
+					LOG_DBG("MOVE_Y command received: accel_y=%.3f", accel_y);
+				} else {
+					LOG_ERR("Failed to get robot delta position: %d", ret);
+					return ret;
+				}
+			} else {
+				LOG_WRN("MOVE_Y command received with insufficient data (need %d bytes, got %d)",
+					sizeof(float), msg->length);
+				return -EINVAL;
+			}
 			break;
 		}
 
 		case MOVE_Z: {
-			// TODO: Handle MOVE_Z command
-			LOG_INF("MOVE_Z command received");
+			/* MOVE_Z command: Set acceleration Z only
+			 * Format: data contains 1 float (4 bytes)
+			 */
+			if (msg->length >= sizeof(float)) {
+				float accel_z;
+				
+				/* Copy float data from command message */
+				memcpy(&accel_z, msg->data, sizeof(float));
+				
+				/* Get current values, update Z, then set back */
+				float delta_position[6];
+				int ret = robot_data_get_robot_delta_position_full(delta_position);
+				if (ret == 0) {
+					/* Update acceleration Z */
+					delta_position[2] = accel_z;
+					
+					/* Set back */
+					ret = robot_data_set_robot_delta_position_full(delta_position);
+					if (ret != 0) {
+						LOG_ERR("Failed to set robot delta position: %d", ret);
+						return ret;
+					}
+					
+					LOG_DBG("MOVE_Z command received: accel_z=%.3f", accel_z);
+				} else {
+					LOG_ERR("Failed to get robot delta position: %d", ret);
+					return ret;
+				}
+			} else {
+				LOG_WRN("MOVE_Z command received with insufficient data (need %d bytes, got %d)",
+					sizeof(float), msg->length);
+				return -EINVAL;
+			}
 			break;
 		}
 
 		case MOVE_ROTATION: {
-			// TODO: Handle MOVE_ROTATION command
-			LOG_INF("MOVE_ROTATION command received");
+			/* MOVE_ROTATION command: Set all 3 rotation elements
+			 * Format: data contains 3 floats (4 bytes each) = 12 bytes total
+			 * Order: [rot_x, rot_y, rot_z]
+			 */
+			if (msg->length >= (3 * sizeof(float))) {
+				float rotation[3];
+				
+				/* Copy float data from command message */
+				memcpy(rotation, msg->data, 3 * sizeof(float));
+				
+				/* Get current acceleration values, update rotation, then set back */
+				float delta_position[6];
+				int ret = robot_data_get_robot_delta_position_full(delta_position);
+				if (ret == 0) {
+					/* Update rotation values (elements 3-5) */
+					delta_position[3] = rotation[0];
+					delta_position[4] = rotation[1];
+					delta_position[5] = rotation[2];
+					
+					/* Set back */
+					ret = robot_data_set_robot_delta_position_full(delta_position);
+					if (ret != 0) {
+						LOG_ERR("Failed to set robot delta position: %d", ret);
+						return ret;
+					}
+					
+					LOG_DBG("MOVE_ROTATION command received: rot=[%.3f, %.3f, %.3f]",
+						rotation[0], rotation[1], rotation[2]);
+				} else {
+					LOG_ERR("Failed to get robot delta position: %d", ret);
+					return ret;
+				}
+			} else {
+				LOG_WRN("MOVE_ROTATION command received with insufficient data (need %d bytes, got %d)",
+					3 * sizeof(float), msg->length);
+				return -EINVAL;
+			}
 			break;
 		}
 
@@ -116,8 +270,8 @@ int command_handler_process(struct command_message_t *msg) {
 				/* Copy float data from command message */
 				memcpy(angles, msg->data, NUM_SERVO_CHANNELS * sizeof(float));
 				
-				/* Write to shared data structure */
-				int ret = shared_data_set_servo_angles(angles);
+				/* Write to robot data structure */
+				int ret = robot_data_set_servo_angles(angles);
 				if (ret != 0) {
 					LOG_ERR("Failed to set all angles: %d", ret);
 					return ret;
@@ -158,8 +312,8 @@ int command_handler_process(struct command_message_t *msg) {
 				/* Copy float data from command message */
 				memcpy(angles, msg->data, 3 * sizeof(float));
 				
-				/* Write to shared data structure */
-				int ret = shared_data_set_leg_angles(leg_num, angles);
+				/* Write to robot data structure */
+				int ret = robot_data_set_leg_angles(leg_num, angles);
 				if (ret != 0) {
 					LOG_ERR("Failed to set leg %d angles: %d", leg_num + 1, ret);
 					return ret;
@@ -290,20 +444,20 @@ int command_handler_process(struct command_message_t *msg) {
 				int ret;
 				if (servo_channel == 0xFF && count == 18) {
 					/* Set all 18 servo offsets */
-					ret = shared_data_set_all_servo_offsets(offsets);
+					ret = robot_data_set_all_servo_offsets(offsets);
 					if (ret == 0) {
 						LOG_INF("SET_SERVO_OFFSETS: Set all 18 servo offsets");
 					}
 				} else if (servo_channel < 18 && count == 1) {
 					/* Set single servo offset */
-					ret = shared_data_set_servo_offset(servo_channel, offsets[0]);
+					ret = robot_data_set_servo_offset(servo_channel, offsets[0]);
 					if (ret == 0) {
 						LOG_INF("SET_SERVO_OFFSETS: Set servo %d offset to %.4f", servo_channel, offsets[0]);
 					}
 				} else if (servo_channel < 18 && count == 3 && (servo_channel % 3) == 0) {
 					/* Set leg offsets (3 servos starting at servo_channel) */
 					uint8_t leg_num = servo_channel / 3;
-					ret = shared_data_set_leg_servo_offsets(leg_num, offsets);
+					ret = robot_data_set_leg_servo_offsets(leg_num, offsets);
 					if (ret == 0) {
 						LOG_INF("SET_SERVO_OFFSETS: Set leg %d offsets", leg_num);
 					}
@@ -340,14 +494,14 @@ int command_handler_process(struct command_message_t *msg) {
 				
 				if (servo_channel == 0xFF && count == 18) {
 					/* Get all 18 servo offsets */
-					ret = shared_data_get_all_servo_offsets(offsets);
+					ret = robot_data_get_all_servo_offsets(offsets);
 				} else if (servo_channel < 18 && count == 1) {
 					/* Get single servo offset */
-					ret = shared_data_get_servo_offset(servo_channel, &offsets[0]);
+					ret = robot_data_get_servo_offset(servo_channel, &offsets[0]);
 				} else if (servo_channel < 18 && count == 3 && (servo_channel % 3) == 0) {
 					/* Get leg offsets (3 servos starting at servo_channel) */
 					uint8_t leg_num = servo_channel / 3;
-					ret = shared_data_get_leg_servo_offsets(leg_num, offsets);
+					ret = robot_data_get_leg_servo_offsets(leg_num, offsets);
 				} else {
 					LOG_ERR("Invalid servo_channel/count combination: channel=%d, count=%d", 
 					        servo_channel, count);

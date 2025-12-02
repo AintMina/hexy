@@ -36,6 +36,8 @@ LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 #include "servo_controller.h"
 #include "zbus_message.h"
 #include "shared_data.h"
+#include "robot_data.h"
+
 
 #include <zephyr/zbus/zbus.h>
 
@@ -51,6 +53,15 @@ int main(void) {
 		/* Continue anyway - shared data is critical but system may still function */
 	} else {
 		LOG_INF("Shared data module initialized");
+	}
+
+	/* Initialize robot data module early (before other modules) */
+	ret = robot_data_init();
+	if (ret != 0) {
+		LOG_ERR("Failed to initialize robot data: %d", ret);
+		/* Continue anyway - robot data is critical but system may still function */
+	} else {
+		LOG_INF("Robot data module initialized");
 	}
 
 	/* Initialize LED driver */

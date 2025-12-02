@@ -26,9 +26,6 @@ static struct ring_buf ringbuf;
 static bool rx_throttled;
 static struct usbd_context *usbd;
 
-/* Statistics for sent messages */
-static uint32_t adc_msg_sent_count = 0;
-
 /* Mutex for thread-safe USB sending */
 static struct k_mutex usb_send_mutex;
 
@@ -187,22 +184,15 @@ static void interrupt_handler(const struct device *dev, void *user_data) {
  */
 static void usb_output_zbus_handler(const struct zbus_channel *chan) {
 	const struct usb_output_message *msg;
-	int ret;
 
 	/* Get message directly from channel (listener callback receives message) */
 	msg = zbus_chan_const_msg(chan);
 	if (msg == NULL) {
-		LOG_ERR("Failed to get USB output message from channel");
 		return;
 	}
 
 	/* Send the message over USB (usb_send_command is thread-safe) */
-	ret = usb_send_command(&msg->cmd_msg);
-	if (ret != 0) {
-		LOG_ERR("Failed to send USB message: %d", ret);
-	} else {
-		adc_msg_sent_count++;
-	}
+	usb_send_command(&msg->cmd_msg);
 }
 
 /* ZBUS listener for USB output channel */
@@ -275,9 +265,6 @@ int usb_send_command(struct command_message_t *msg) {
 	for (size_t i = 0; i < msg_size; i++) {
 		uart_poll_out(uart_dev, msg_bytes[i]);
 	}
-
-	LOG_INF("Sent command: %d, length: %d, total size: %zu bytes", msg->command, msg->length, msg_size);
-	LOG_HEXDUMP_INF(msg_bytes, msg_size, "Sent message bytes");
 
 	k_mutex_unlock(&usb_send_mutex);
 	return ret;

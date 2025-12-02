@@ -13,6 +13,7 @@ Usage:
         -h, --height HEIGHT  Figure height in inches (default: 8)
         -c, --channels LIST  Comma-separated list of channels to plot (0-17, default: all)
         -e, --error          Plot error (commanded - feedback) instead of angles
+        -v, --verbose        Show detailed data flow analysis
         --no-commanded        Don't plot commanded angle
         --no-feedback        Don't plot feedback angles
 """
@@ -28,7 +29,8 @@ from pathlib import Path
 plt.style.use('dark_background')
 
 def plot_servo_data(csv_file, save_path=None, title=None, figsize=(14, 8), 
-                   channels=None, plot_error=False, plot_commanded=True, plot_feedback=True):
+                   channels=None, plot_error=False, plot_commanded=True, plot_feedback=True,
+                   verbose=False):
     """
     Plot servo data from CSV file
     
@@ -109,6 +111,151 @@ def plot_servo_data(csv_file, save_path=None, title=None, figsize=(14, 8),
         if not valid_feedback.all():
             print(f"Warning: Found {len(df) - valid_feedback.sum()} rows with NaN feedback values")
     
+    # Verbose data flow analysis
+    if verbose and plot_feedback and plot_commanded and available_channels:
+        print("\n" + "="*70)
+        print("DATA FLOW ANALYSIS")
+        print("="*70)
+        
+        # Overall statistics
+        total_samples = len(df)
+        samples_with_feedback = valid_feedback.sum() if plot_feedback else 0
+        feedback_coverage = (samples_with_feedback / total_samples * 100) if total_samples > 0 else 0
+        
+        print(f"\nOverall Data Flow:")
+        print(f"  Total samples: {total_samples}")
+        print(f"  Samples with feedback: {samples_with_feedback} ({feedback_coverage:.1f}% coverage)")
+        print(f"  Samples without feedback: {total_samples - samples_with_feedback}")
+        
+        # Per-channel analysis
+        print(f"\nPer-Channel Analysis:")
+        print(f"{'Channel':<10} {'Coverage':<12} {'Correlation':<12} {'RMS Error':<12} {'Max Error':<12} {'Mean Delay':<12}")
+        print("-" * 70)
+        
+        for channel in available_channels:
+            col_name = f'feedback_angle_{channel}'
+            if col_name not in df.columns:
+                continue
+            
+            # Coverage
+            channel_valid = df[col_name].notna()
+            channel_coverage = (channel_valid.sum() / total_samples * 100) if total_samples > 0 else 0
+            
+            # Get valid data for correlation and error analysis
+            valid_mask = channel_valid & df['commanded_angle'].notna()
+            if valid_mask.sum() < 10:  # Need at least 10 samples for meaningful stats
+                print(f"Ch{channel:<8} {channel_coverage:>6.1f}%     {'N/A':<12} {'N/A':<12} {'N/A':<12} {'N/A':<12}")
+                continue
+            
+            cmd_data = df.loc[valid_mask, 'commanded_angle'].values
+            fb_data = df.loc[valid_mask, col_name].values
+            
+            # Correlation
+            if len(cmd_data) > 1 and len(fb_data) > 1:
+                correlation = np.corrcoef(cmd_data, fb_data)[0, 1]
+                if np.isnan(correlation):
+                    correlation = 0.0
+            else:
+                correlation = 0.0
+            
+            # Error statistics
+            error = cmd_data - fb_data
+            rms_error = np.sqrt(np.mean(error**2))
+            max_error = np.abs(error).max()
+            
+            # Estimate delay using cross-correlation
+            # Simple approach: find the shift that minimizes mean squared error
+            estimated_delay_samples = 0
+            estimated_delay_ms = 0.0
+            
+            if len(cmd_data) > 20:  # Need enough samples for delay estimation
+                # Try shifts from -10 to +10 samples
+                best_shift = 0
+                best_mse = np.inf
+                max_shift = min(10, len(cmd_data) // 4)
+                
+                for shift in range(-max_shift, max_shift + 1):
+                    if shift == 0:
+                        shifted_cmd = cmd_data
+                        shifted_fb = fb_data
+                    elif shift > 0:
+                        if len(cmd_data) > shift:
+                            shifted_cmd = cmd_data[:-shift]
+                            shifted_fb = fb_data[shift:]
+                        else:
+                            continue
+                    else:  # shift < 0
+                        if len(fb_data) > abs(shift):
+                            shifted_cmd = cmd_data[abs(shift):]
+                            shifted_fb = fb_data[:-abs(shift)] if abs(shift) > 0 else fb_data
+                        else:
+                            continue
+                    
+                    if len(shifted_cmd) != len(shifted_fb) or len(shifted_cmd) < 5:
+                        continue
+                    
+                    mse = np.mean((shifted_cmd - shifted_fb)**2)
+                    if mse < best_mse:
+                        best_mse = mse
+                        best_shift = shift
+                
+                # best_shift > 0 means feedback needs to be shifted forward (delayed) to match command
+                # best_shift < 0 means feedback needs to be shifted backward (advanced) to match command
+                # So estimated_delay_samples = best_shift (positive means feedback is delayed)
+                estimated_delay_samples = best_shift
+                
+                # Convert to milliseconds
+                if time_col == 'sample_number':
+                    # Estimate based on typical sample rate
+                    estimated_delay_ms = estimated_delay_samples * 100.0  # Assuming ~100ms per sample
+                else:
+                    # Use actual time differences - calculate average time per sample
+                    time_data = df.loc[valid_mask, time_col].values
+                    if len(time_data) > 1:
+                        avg_time_per_sample = (time_data[-1] - time_data[0]) / (len(time_data) - 1)
+                        estimated_delay_ms = estimated_delay_samples * avg_time_per_sample
+                    else:
+                        estimated_delay_ms = 0.0
+            
+            print(f"Ch{channel:<8} {channel_coverage:>6.1f}%     {correlation:>10.4f}  {rms_error:>10.4f}  {max_error:>10.4f}  {estimated_delay_ms:>8.1f}ms")
+        
+        # Summary statistics
+        print(f"\nSummary Statistics:")
+        all_correlations = []
+        all_rms_errors = []
+        all_max_errors = []
+        all_delays = []
+        
+        for channel in available_channels:
+            col_name = f'feedback_angle_{channel}'
+            if col_name not in df.columns:
+                continue
+            
+            valid_mask = df[col_name].notna() & df['commanded_angle'].notna()
+            if valid_mask.sum() < 10:
+                continue
+            
+            cmd_data = df.loc[valid_mask, 'commanded_angle'].values
+            fb_data = df.loc[valid_mask, col_name].values
+            
+            if len(cmd_data) > 1 and len(fb_data) > 1:
+                corr = np.corrcoef(cmd_data, fb_data)[0, 1]
+                if not np.isnan(corr):
+                    all_correlations.append(corr)
+            
+            error = cmd_data - fb_data
+            all_rms_errors.append(np.sqrt(np.mean(error**2)))
+            all_max_errors.append(np.abs(error).max())
+        
+        if all_correlations:
+            print(f"  Average correlation: {np.mean(all_correlations):.4f} (std: {np.std(all_correlations):.4f})")
+        if all_rms_errors:
+            print(f"  Average RMS error: {np.mean(all_rms_errors):.4f} rad (std: {np.std(all_rms_errors):.4f})")
+        if all_max_errors:
+            print(f"  Average max error: {np.mean(all_max_errors):.4f} rad (std: {np.std(all_max_errors):.4f})")
+        
+        print("="*70 + "\n")
+    
     # Create figure with dark theme
     fig, ax = plt.subplots(figsize=figsize, facecolor='#1e1e1e')
     ax.set_facecolor('#1e1e1e')
@@ -146,7 +293,7 @@ def plot_servo_data(csv_file, save_path=None, title=None, figsize=(14, 8),
                            feedback_data.loc[valid_mask],
                            color=colors[i % len(colors)], 
                            linewidth=1.5, alpha=0.8, 
-                           label=f'Feedback Ch{channel}', linestyle='--')
+                           label=f'Feedback Ch{channel}', linestyle='-')
     
     # Customize plot
     if plot_error:
@@ -290,6 +437,8 @@ def main():
                        help='Comma-separated list of channels to plot (0-17, default: all)')
     parser.add_argument('-e', '--error', action='store_true',
                        help='Plot error (commanded - feedback) instead of angles')
+    parser.add_argument('-v', '--verbose', action='store_true',
+                       help='Show detailed data flow analysis')
     parser.add_argument('--no-commanded', action='store_true',
                        help="Don't plot commanded angle")
     parser.add_argument('--no-feedback', action='store_true',
@@ -321,7 +470,8 @@ def main():
     
     # Plot the data
     plot_servo_data(args.csv_file, args.save, args.title, figsize, 
-                   channels, args.error, not args.no_commanded, not args.no_feedback)
+                   channels, args.error, not args.no_commanded, not args.no_feedback,
+                   args.verbose)
 
 if __name__ == "__main__":
     main()

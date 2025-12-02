@@ -1,6 +1,7 @@
 #include "servo_controller.h"
 #include "zbus_message.h"
 #include "shared_data.h"
+#include "robot_data.h"
 
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
@@ -30,6 +31,8 @@ static struct k_mutex servo_controller_state_mutex;
 /* Servo update tracking - bitmask of which servos need updating */
 static uint32_t servo_update_mask = 0;
 static struct k_mutex servo_update_mask_mutex;
+/* Semaphore to wake servo controller thread immediately when updates are needed */
+static struct k_sem servo_update_sem;
 
 /* Cached servo configuration values (fetched from shared_data on init) */
 static uint32_t cached_servo_center_pulse_us = 1500;
@@ -141,6 +144,9 @@ static void servo_controller_thread_entry(void *p1, void *p2, void *p3) {
 			break;
 		}
 
+		/* Wait for servo update notification (wakes immediately when updates arrive) */
+		k_sem_take(&servo_update_sem, K_FOREVER);
+
 		/* Get servo update mask - which servos need updating */
 		uint32_t update_mask = 0;
 		k_mutex_lock(&servo_update_mask_mutex, K_FOREVER);
@@ -148,18 +154,16 @@ static void servo_controller_thread_entry(void *p1, void *p2, void *p3) {
 		servo_update_mask = 0;  /* Clear mask after reading */
 		k_mutex_unlock(&servo_update_mask_mutex);
 
-		/* If no servos need updating, skip this cycle */
+		/* If no servos need updating, skip this cycle (shouldn't happen, but be safe) */
 		if (update_mask == 0) {
-			k_msleep(10);
 			continue;
 		}
 
 		/* Read target angles from shared data structure */
 		float angles[NUM_SERVO_CHANNELS];
-		int ret = shared_data_get_servo_angles(angles);
+		int ret = robot_data_get_servo_angles(angles);
 		if (ret != 0) {
 			LOG_ERR("Failed to get servo angles: %d", ret);
-			k_msleep(10);
 			continue;
 		}
 
@@ -172,9 +176,6 @@ static void servo_controller_thread_entry(void *p1, void *p2, void *p3) {
 				}
 			}
 		}
-
-		/* Small delay to prevent excessive CPU usage */
-		k_msleep(10);  /* 100Hz update rate */
 	}
 }
 
@@ -200,7 +201,7 @@ static int servo_controller_thread_create(void) {
 		K_THREAD_STACK_SIZEOF(servo_controller_thread_stack),
 		servo_controller_thread_entry,
 		NULL, NULL, NULL,
-		6,  /* Priority 6 */
+		5,  /* Priority 5 (higher priority for lower latency, same as ADC) */
 		0,
 		K_NO_WAIT
 	);
@@ -256,6 +257,9 @@ static void servo_update_handler(const struct zbus_channel *chan) {
 	k_mutex_lock(&servo_update_mask_mutex, K_FOREVER);
 	servo_update_mask |= msg->servo_mask;  /* OR mask to accumulate updates */
 	k_mutex_unlock(&servo_update_mask_mutex);
+	
+	/* Wake the servo controller thread immediately */
+	k_sem_give(&servo_update_sem);
 }
 
 /* ZBUS listener for set servo controller command */
@@ -271,6 +275,9 @@ int servo_controller_init(void) {
 	k_mutex_init(&servo_controller_state_mutex);
 	k_mutex_init(&servo_update_mask_mutex);
 	k_mutex_init(&servo_config_cache_mutex);
+	
+	/* Initialize semaphore for immediate servo updates */
+	k_sem_init(&servo_update_sem, 0, 1);
 
 	/* Shared data module is automatically initialized early via SYS_INIT */
 
@@ -310,6 +317,15 @@ int servo_controller_init(void) {
 	if (ret != 0) {
 		LOG_ERR("Failed to add servo update listener: %d", ret);
 		return ret;
+	}
+
+	/* Automatically enable the servo controller thread on initialization */
+	ret = servo_controller_enable();
+	if (ret != 0) {
+		LOG_ERR("Failed to enable servo controller thread: %d", ret);
+		/* Continue anyway - thread can be enabled later via command */
+	} else {
+		LOG_INF("Servo controller thread enabled");
 	}
 
 	return 0;
@@ -361,17 +377,13 @@ bool servo_controller_is_enabled(void) {
 }
 
 uint32_t servo_angle_to_pulse_us(float angle_rad) {
-	float max_angle_rad, min_angle_rad;
-	uint32_t center_pulse_us, min_pulse_us, max_pulse_us;
-
-	/* Get cached servo configuration values */
-	k_mutex_lock(&servo_config_cache_mutex, K_FOREVER);
-	max_angle_rad = cached_servo_max_angle_rad;
-	min_angle_rad = cached_servo_min_angle_rad;
-	center_pulse_us = cached_servo_center_pulse_us;
-	min_pulse_us = cached_servo_min_pulse_us;
-	max_pulse_us = cached_servo_max_pulse_us;
-	k_mutex_unlock(&servo_config_cache_mutex);
+	/* Use cached values directly - they're only changed during config refresh */
+	/* This avoids mutex overhead on every servo update (config rarely changes) */
+	float max_angle_rad = cached_servo_max_angle_rad;
+	float min_angle_rad = cached_servo_min_angle_rad;
+	uint32_t center_pulse_us = cached_servo_center_pulse_us;
+	uint32_t min_pulse_us = cached_servo_min_pulse_us;
+	uint32_t max_pulse_us = cached_servo_max_pulse_us;
 
 	/* Clamp angle to valid range */
 	if (angle_rad > max_angle_rad) {
@@ -415,12 +427,12 @@ int servo_set_angle(uint8_t channel, float angle_rad) {
 
 int servo_set_all_angles(const float angles[NUM_SERVO_CHANNELS]) {
 	/* Delegate to shared_data module */
-	return shared_data_set_servo_angles(angles);
+	return robot_data_set_servo_angles(angles);
 }
 
 int servo_set_leg_angles(uint8_t leg_num, const float angles[3]) {
 	/* Delegate to shared_data module */
-	return shared_data_set_leg_angles(leg_num, angles);
+	return robot_data_set_leg_angles(leg_num, angles);
 }
 
 int servo_controller_refresh_config(void) {

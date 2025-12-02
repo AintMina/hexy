@@ -184,17 +184,23 @@
 		#address-cells = <1>;
 		#size-cells = <1>;
 
-		/* Code partition: 1.75MB for application code (starts at beginning of flash) */
+		/* Code partition: 128KB for application code (starts at beginning of flash) */
 		code_partition: partition@0 {
 			label = "code";
-			reg = <0x00000000 DT_SIZE_K(1792)>;
+			reg = <0x00000000 DT_SIZE_K(128)>;
 			read-only;
 		};
 
-		/* Data partition: 256KB for data storage */
-		data_partition: partition@1C0000 {
+		/* Settings partition: 64KB for settings data */
+		settings_partition: partition@20000 {
+			label = "settings";
+			reg = <0x00020000 DT_SIZE_K(64)>;
+		};
+
+		/* Data partition: 1856KB for data storage (largest partition) */
+		data_partition: partition@30000 {
 			label = "data";
-			reg = <0x001C0000 DT_SIZE_K(256)>;
+			reg = <0x00030000 DT_SIZE_K(1856)>;
 		};
 	};
 };

@@ -11,12 +11,8 @@
 
 LOG_MODULE_REGISTER(shared_data, LOG_LEVEL_INF);
 
-/* Shared data structure */
+/* Shared data structure - only persistent configuration data (stored in NVM) */
 struct shared_data_t {
-	float servo_angles[NUM_SERVO_CHANNELS];
-	float servo_offsets[NUM_SERVO_CHANNELS];  /* Per-servo angle offsets in radians */
-	float leg_positions[NUM_LEGS][NUM_DIMENSIONS];
-	float robot_delta_position[NUM_DIMENSIONS];
 	/* Servo configuration */
 	uint32_t servo_center_pulse_us;  /* Center pulse width in microseconds (0 degrees) */
 	float servo_range_deg;            /* Servo range in degrees (e.g., 180, 270, 360) */
@@ -30,10 +26,6 @@ struct shared_data_t {
 static struct shared_data_t shared_data;
 
 /* Separate mutexes for each data type */
-static struct k_mutex servo_angles_mutex;
-static struct k_mutex servo_offsets_mutex;
-static struct k_mutex leg_positions_mutex;
-static struct k_mutex robot_delta_mutex;
 static struct k_mutex servo_config_mutex;
 static struct k_mutex adc_calibration_mutex;
 static struct k_mutex storage_mutex;
@@ -42,8 +34,8 @@ static bool initialized = false;
 
 /* Flash storage definitions */
 #define STORAGE_MAGIC 0x53484152  /* "SHAR" */
-#define STORAGE_VERSION 6  /* Incremented to add ADC calibration data */
-#define STORAGE_OFFSET 0  /* Store at beginning of data partition */
+#define STORAGE_VERSION 7  /* Version 7: Removed robot state data (servo_angles, servo_offsets, leg_positions, robot_delta_position) */
+#define STORAGE_OFFSET 0  /* Store at beginning of settings partition */
 
 /* Storage header structure */
 struct storage_header {
@@ -52,8 +44,8 @@ struct storage_header {
 	uint32_t crc32;  /* Simple checksum for data integrity */
 };
 
-/* Get data partition ID from device tree - use node label "data_partition" */
-#define DATA_PARTITION_ID FIXED_PARTITION_ID(data_partition)
+/* Get settings partition ID from device tree - use node label "settings_partition" */
+#define SETTINGS_PARTITION_ID FIXED_PARTITION_ID(settings_partition)
 
 int shared_data_init_defaults(void) {
 	int ret;
@@ -62,26 +54,6 @@ int shared_data_init_defaults(void) {
 		LOG_ERR("Shared data module not initialized");
 		return -EINVAL;
 	}
-
-	/* Initialize all servo angles to zero (center position) */
-	k_mutex_lock(&servo_angles_mutex, K_FOREVER);
-	memset(shared_data.servo_angles, 0, sizeof(shared_data.servo_angles));
-	k_mutex_unlock(&servo_angles_mutex);
-
-	/* Initialize all servo offsets to zero */
-	k_mutex_lock(&servo_offsets_mutex, K_FOREVER);
-	memset(shared_data.servo_offsets, 0, sizeof(shared_data.servo_offsets));
-	k_mutex_unlock(&servo_offsets_mutex);
-
-	/* Initialize all leg positions to zero */
-	k_mutex_lock(&leg_positions_mutex, K_FOREVER);
-	memset(shared_data.leg_positions, 0, sizeof(shared_data.leg_positions));
-	k_mutex_unlock(&leg_positions_mutex);
-
-	/* Initialize robot delta position to zero */
-	k_mutex_lock(&robot_delta_mutex, K_FOREVER);
-	memset(shared_data.robot_delta_position, 0, sizeof(shared_data.robot_delta_position));
-	k_mutex_unlock(&robot_delta_mutex);
 
 	/* Initialize servo configuration defaults */
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
@@ -125,10 +97,6 @@ int shared_data_init(void) {
 	}
 
 	/* Initialize mutexes */
-	k_mutex_init(&servo_angles_mutex);
-	k_mutex_init(&servo_offsets_mutex);
-	k_mutex_init(&leg_positions_mutex);
-	k_mutex_init(&robot_delta_mutex);
 	k_mutex_init(&servo_config_mutex);
 	k_mutex_init(&adc_calibration_mutex);
 	k_mutex_init(&storage_mutex);
@@ -152,278 +120,6 @@ int shared_data_init(void) {
 			return ret;
 		}
 	}
-
-	return 0;
-}
-
-/* Servo angles accessors */
-
-int shared_data_get_servo_angles(float angles[NUM_SERVO_CHANNELS]) {
-	if (!initialized) {
-		LOG_ERR("Shared data module not initialized");
-		return -EINVAL;
-	}
-	if (angles == NULL) {
-		return -EINVAL;
-	}
-
-	k_mutex_lock(&servo_angles_mutex, K_FOREVER);
-	memcpy(angles, shared_data.servo_angles, sizeof(shared_data.servo_angles));
-	k_mutex_unlock(&servo_angles_mutex);
-
-	return 0;
-}
-
-int shared_data_set_servo_angles(const float angles[NUM_SERVO_CHANNELS]) {
-	if (!initialized) {
-		LOG_ERR("Shared data module not initialized");
-		return -EINVAL;
-	}
-	if (angles == NULL) {
-		return -EINVAL;
-	}
-
-	k_mutex_lock(&servo_angles_mutex, K_FOREVER);
-	memcpy(shared_data.servo_angles, angles, sizeof(shared_data.servo_angles));
-	k_mutex_unlock(&servo_angles_mutex);
-
-	return 0;
-}
-
-int shared_data_get_leg_angles(uint8_t leg_num, float angles[3]) {
-	if (!initialized) {
-		LOG_ERR("Shared data module not initialized");
-		return -EINVAL;
-	}
-	if (leg_num >= NUM_LEGS) {
-		LOG_ERR("Invalid leg number: %d (max: %d)", leg_num, NUM_LEGS - 1);
-		return -EINVAL;
-	}
-	if (angles == NULL) {
-		return -EINVAL;
-	}
-
-	/* Each leg has 3 servos: leg 0 = servos 0-2, leg 1 = servos 3-5, etc. */
-	uint8_t base_channel = leg_num * 3;
-
-	k_mutex_lock(&servo_angles_mutex, K_FOREVER);
-	angles[0] = shared_data.servo_angles[base_channel + 0];
-	angles[1] = shared_data.servo_angles[base_channel + 1];
-	angles[2] = shared_data.servo_angles[base_channel + 2];
-	k_mutex_unlock(&servo_angles_mutex);
-
-	return 0;
-}
-
-int shared_data_set_leg_angles(uint8_t leg_num, const float angles[3]) {
-	if (!initialized) {
-		LOG_ERR("Shared data module not initialized");
-		return -EINVAL;
-	}
-	if (leg_num >= NUM_LEGS) {
-		LOG_ERR("Invalid leg number: %d (max: %d)", leg_num, NUM_LEGS - 1);
-		return -EINVAL;
-	}
-	if (angles == NULL) {
-		return -EINVAL;
-	}
-
-	/* Each leg has 3 servos: leg 0 = servos 0-2, leg 1 = servos 3-5, etc. */
-	uint8_t base_channel = leg_num * 3;
-
-	k_mutex_lock(&servo_angles_mutex, K_FOREVER);
-	shared_data.servo_angles[base_channel + 0] = angles[0];
-	shared_data.servo_angles[base_channel + 1] = angles[1];
-	shared_data.servo_angles[base_channel + 2] = angles[2];
-	k_mutex_unlock(&servo_angles_mutex);
-
-	return 0;
-}
-
-int shared_data_get_servo_angle(uint8_t channel, float *angle_rad) {
-	if (!initialized) {
-		LOG_ERR("Shared data module not initialized");
-		return -EINVAL;
-	}
-	if (channel >= NUM_SERVO_CHANNELS) {
-		LOG_ERR("Invalid servo channel: %d (max: %d)", channel, NUM_SERVO_CHANNELS - 1);
-		return -EINVAL;
-	}
-	if (angle_rad == NULL) {
-		return -EINVAL;
-	}
-
-	k_mutex_lock(&servo_angles_mutex, K_FOREVER);
-	*angle_rad = shared_data.servo_angles[channel];
-	k_mutex_unlock(&servo_angles_mutex);
-
-	return 0;
-}
-
-int shared_data_set_servo_angle(uint8_t channel, float angle_rad) {
-	if (!initialized) {
-		LOG_ERR("Shared data module not initialized");
-		return -EINVAL;
-	}
-	if (channel >= NUM_SERVO_CHANNELS) {
-		LOG_ERR("Invalid servo channel: %d (max: %d)", channel, NUM_SERVO_CHANNELS - 1);
-		return -EINVAL;
-	}
-
-	k_mutex_lock(&servo_angles_mutex, K_FOREVER);
-	shared_data.servo_angles[channel] = angle_rad;
-	k_mutex_unlock(&servo_angles_mutex);
-
-	return 0;
-}
-
-/* Servo offsets accessors */
-
-int shared_data_get_servo_offset(uint8_t channel, float *offset_rad) {
-	if (!initialized) {
-		LOG_ERR("Shared data module not initialized");
-		return -EINVAL;
-	}
-	if (channel >= NUM_SERVO_CHANNELS) {
-		LOG_ERR("Invalid servo channel: %d (max: %d)", channel, NUM_SERVO_CHANNELS - 1);
-		return -EINVAL;
-	}
-	if (offset_rad == NULL) {
-		return -EINVAL;
-	}
-
-	k_mutex_lock(&servo_offsets_mutex, K_FOREVER);
-	*offset_rad = shared_data.servo_offsets[channel];
-	k_mutex_unlock(&servo_offsets_mutex);
-
-	return 0;
-}
-
-int shared_data_set_servo_offset(uint8_t channel, float offset_rad) {
-	if (!initialized) {
-		LOG_ERR("Shared data module not initialized");
-		return -EINVAL;
-	}
-	if (channel >= NUM_SERVO_CHANNELS) {
-		LOG_ERR("Invalid servo channel: %d (max: %d)", channel, NUM_SERVO_CHANNELS - 1);
-		return -EINVAL;
-	}
-
-	k_mutex_lock(&servo_offsets_mutex, K_FOREVER);
-	shared_data.servo_offsets[channel] = offset_rad;
-	k_mutex_unlock(&servo_offsets_mutex);
-
-	return 0;
-}
-
-int shared_data_get_all_servo_offsets(float offsets[NUM_SERVO_CHANNELS]) {
-	if (!initialized) {
-		LOG_ERR("Shared data module not initialized");
-		return -EINVAL;
-	}
-	if (offsets == NULL) {
-		return -EINVAL;
-	}
-
-	k_mutex_lock(&servo_offsets_mutex, K_FOREVER);
-	memcpy(offsets, shared_data.servo_offsets, sizeof(shared_data.servo_offsets));
-	k_mutex_unlock(&servo_offsets_mutex);
-
-	return 0;
-}
-
-int shared_data_set_all_servo_offsets(const float offsets[NUM_SERVO_CHANNELS]) {
-	if (!initialized) {
-		LOG_ERR("Shared data module not initialized");
-		return -EINVAL;
-	}
-	if (offsets == NULL) {
-		return -EINVAL;
-	}
-
-	k_mutex_lock(&servo_offsets_mutex, K_FOREVER);
-	memcpy(shared_data.servo_offsets, offsets, sizeof(shared_data.servo_offsets));
-	k_mutex_unlock(&servo_offsets_mutex);
-
-	return 0;
-}
-
-int shared_data_get_leg_servo_offsets(uint8_t leg_num, float offsets[3]) {
-	if (!initialized) {
-		LOG_ERR("Shared data module not initialized");
-		return -EINVAL;
-	}
-	if (leg_num >= NUM_LEGS) {
-		LOG_ERR("Invalid leg number: %d (max: %d)", leg_num, NUM_LEGS - 1);
-		return -EINVAL;
-	}
-	if (offsets == NULL) {
-		return -EINVAL;
-	}
-
-	/* Each leg has 3 servos: leg 0 = servos 0-2, leg 1 = servos 3-5, etc. */
-	uint8_t base_channel = leg_num * 3;
-
-	k_mutex_lock(&servo_offsets_mutex, K_FOREVER);
-	offsets[0] = shared_data.servo_offsets[base_channel + 0];
-	offsets[1] = shared_data.servo_offsets[base_channel + 1];
-	offsets[2] = shared_data.servo_offsets[base_channel + 2];
-	k_mutex_unlock(&servo_offsets_mutex);
-
-	return 0;
-}
-
-int shared_data_set_leg_servo_offsets(uint8_t leg_num, const float offsets[3]) {
-	if (!initialized) {
-		LOG_ERR("Shared data module not initialized");
-		return -EINVAL;
-	}
-	if (leg_num >= NUM_LEGS) {
-		LOG_ERR("Invalid leg number: %d (max: %d)", leg_num, NUM_LEGS - 1);
-		return -EINVAL;
-	}
-	if (offsets == NULL) {
-		return -EINVAL;
-	}
-
-	/* Each leg has 3 servos: leg 0 = servos 0-2, leg 1 = servos 3-5, etc. */
-	uint8_t base_channel = leg_num * 3;
-
-	k_mutex_lock(&servo_offsets_mutex, K_FOREVER);
-	shared_data.servo_offsets[base_channel + 0] = offsets[0];
-	shared_data.servo_offsets[base_channel + 1] = offsets[1];
-	shared_data.servo_offsets[base_channel + 2] = offsets[2];
-	k_mutex_unlock(&servo_offsets_mutex);
-
-	return 0;
-}
-
-int shared_data_get_effective_servo_angle(uint8_t channel, float *effective_angle_rad) {
-	float angle, offset;
-	int ret;
-
-	if (!initialized) {
-		LOG_ERR("Shared data module not initialized");
-		return -EINVAL;
-	}
-	if (channel >= NUM_SERVO_CHANNELS) {
-		LOG_ERR("Invalid servo channel: %d (max: %d)", channel, NUM_SERVO_CHANNELS - 1);
-		return -EINVAL;
-	}
-	if (effective_angle_rad == NULL) {
-		return -EINVAL;
-	}
-
-	/* Get both angle and offset (lock both mutexes) */
-	k_mutex_lock(&servo_angles_mutex, K_FOREVER);
-	angle = shared_data.servo_angles[channel];
-	k_mutex_unlock(&servo_angles_mutex);
-
-	k_mutex_lock(&servo_offsets_mutex, K_FOREVER);
-	offset = shared_data.servo_offsets[channel];
-	k_mutex_unlock(&servo_offsets_mutex);
-
-	*effective_angle_rad = angle + offset;
 
 	return 0;
 }
@@ -642,84 +338,6 @@ int shared_data_get_servo_max_pulse(uint32_t *max_pulse_us) {
 	return 0;
 }
 
-/* Leg positions accessors */
-
-int shared_data_get_leg_position(uint8_t leg_num, float position[3]) {
-	if (!initialized) {
-		LOG_ERR("Shared data module not initialized");
-		return -EINVAL;
-	}
-	if (leg_num >= NUM_LEGS) {
-		LOG_ERR("Invalid leg number: %d (max: %d)", leg_num, NUM_LEGS - 1);
-		return -EINVAL;
-	}
-	if (position == NULL) {
-		return -EINVAL;
-	}
-
-	k_mutex_lock(&leg_positions_mutex, K_FOREVER);
-	position[0] = shared_data.leg_positions[leg_num][0];
-	position[1] = shared_data.leg_positions[leg_num][1];
-	position[2] = shared_data.leg_positions[leg_num][2];
-	k_mutex_unlock(&leg_positions_mutex);
-
-	return 0;
-}
-
-int shared_data_set_leg_position(uint8_t leg_num, const float position[3]) {
-	if (!initialized) {
-		LOG_ERR("Shared data module not initialized");
-		return -EINVAL;
-	}
-	if (leg_num >= NUM_LEGS) {
-		LOG_ERR("Invalid leg number: %d (max: %d)", leg_num, NUM_LEGS - 1);
-		return -EINVAL;
-	}
-	if (position == NULL) {
-		return -EINVAL;
-	}
-
-	k_mutex_lock(&leg_positions_mutex, K_FOREVER);
-	shared_data.leg_positions[leg_num][0] = position[0];
-	shared_data.leg_positions[leg_num][1] = position[1];
-	shared_data.leg_positions[leg_num][2] = position[2];
-	k_mutex_unlock(&leg_positions_mutex);
-
-	return 0;
-}
-
-int shared_data_get_all_leg_positions(float positions[NUM_LEGS][3]) {
-	if (!initialized) {
-		LOG_ERR("Shared data module not initialized");
-		return -EINVAL;
-	}
-	if (positions == NULL) {
-		return -EINVAL;
-	}
-
-	k_mutex_lock(&leg_positions_mutex, K_FOREVER);
-	memcpy(positions, shared_data.leg_positions, sizeof(shared_data.leg_positions));
-	k_mutex_unlock(&leg_positions_mutex);
-
-	return 0;
-}
-
-int shared_data_set_all_leg_positions(const float positions[NUM_LEGS][3]) {
-	if (!initialized) {
-		LOG_ERR("Shared data module not initialized");
-		return -EINVAL;
-	}
-	if (positions == NULL) {
-		return -EINVAL;
-	}
-
-	k_mutex_lock(&leg_positions_mutex, K_FOREVER);
-	memcpy(shared_data.leg_positions, positions, sizeof(shared_data.leg_positions));
-	k_mutex_unlock(&leg_positions_mutex);
-
-	return 0;
-}
-
 /* ADC calibration accessors */
 
 int shared_data_get_adc_calibration(uint8_t channel, int16_t *adc_zero, float *adc_scale) {
@@ -795,44 +413,6 @@ int shared_data_set_all_adc_calibration(const int16_t adc_zero[NUM_SERVO_CHANNEL
 	return 0;
 }
 
-/* Robot delta position accessors */
-
-int shared_data_get_robot_delta_position(float delta_position[3]) {
-	if (!initialized) {
-		LOG_ERR("Shared data module not initialized");
-		return -EINVAL;
-	}
-	if (delta_position == NULL) {
-		return -EINVAL;
-	}
-
-	k_mutex_lock(&robot_delta_mutex, K_FOREVER);
-	delta_position[0] = shared_data.robot_delta_position[0];
-	delta_position[1] = shared_data.robot_delta_position[1];
-	delta_position[2] = shared_data.robot_delta_position[2];
-	k_mutex_unlock(&robot_delta_mutex);
-
-	return 0;
-}
-
-int shared_data_set_robot_delta_position(const float delta_position[3]) {
-	if (!initialized) {
-		LOG_ERR("Shared data module not initialized");
-		return -EINVAL;
-	}
-	if (delta_position == NULL) {
-		return -EINVAL;
-	}
-
-	k_mutex_lock(&robot_delta_mutex, K_FOREVER);
-	shared_data.robot_delta_position[0] = delta_position[0];
-	shared_data.robot_delta_position[1] = delta_position[1];
-	shared_data.robot_delta_position[2] = delta_position[2];
-	k_mutex_unlock(&robot_delta_mutex);
-
-	return 0;
-}
-
 /* Storage functions */
 
 /**
@@ -871,8 +451,8 @@ int shared_data_save(void) {
 
 	k_mutex_lock(&storage_mutex, K_FOREVER);
 
-	/* Get flash area for data partition */
-	ret = flash_area_open(DATA_PARTITION_ID, &fa);
+	/* Get flash area for settings partition */
+	ret = flash_area_open(SETTINGS_PARTITION_ID, &fa);
 	if (ret != 0) {
 		LOG_ERR("Failed to open flash area: %d", ret);
 		k_mutex_unlock(&storage_mutex);
@@ -888,10 +468,6 @@ int shared_data_save(void) {
 	}
 
 	/* Lock all data mutexes to get a consistent snapshot */
-	k_mutex_lock(&servo_angles_mutex, K_FOREVER);
-	k_mutex_lock(&servo_offsets_mutex, K_FOREVER);
-	k_mutex_lock(&leg_positions_mutex, K_FOREVER);
-	k_mutex_lock(&robot_delta_mutex, K_FOREVER);
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
 	k_mutex_lock(&adc_calibration_mutex, K_FOREVER);
 
@@ -917,10 +493,6 @@ int shared_data_save(void) {
 		flash_area_close(fa);
 		k_mutex_unlock(&adc_calibration_mutex);
 		k_mutex_unlock(&servo_config_mutex);
-		k_mutex_unlock(&robot_delta_mutex);
-		k_mutex_unlock(&leg_positions_mutex);
-		k_mutex_unlock(&servo_offsets_mutex);
-		k_mutex_unlock(&servo_angles_mutex);
 		k_mutex_unlock(&storage_mutex);
 		return ret;
 	}
@@ -934,10 +506,6 @@ int shared_data_save(void) {
 		flash_area_close(fa);
 		k_mutex_unlock(&adc_calibration_mutex);
 		k_mutex_unlock(&servo_config_mutex);
-		k_mutex_unlock(&robot_delta_mutex);
-		k_mutex_unlock(&leg_positions_mutex);
-		k_mutex_unlock(&servo_offsets_mutex);
-		k_mutex_unlock(&servo_angles_mutex);
 		k_mutex_unlock(&storage_mutex);
 		return ret;
 	}
@@ -949,10 +517,6 @@ int shared_data_save(void) {
 		flash_area_close(fa);
 		k_mutex_unlock(&adc_calibration_mutex);
 		k_mutex_unlock(&servo_config_mutex);
-		k_mutex_unlock(&robot_delta_mutex);
-		k_mutex_unlock(&leg_positions_mutex);
-		k_mutex_unlock(&servo_offsets_mutex);
-		k_mutex_unlock(&servo_angles_mutex);
 		k_mutex_unlock(&storage_mutex);
 		return ret;
 	}
@@ -962,10 +526,6 @@ int shared_data_save(void) {
 	/* Unlock data mutexes */
 	k_mutex_unlock(&adc_calibration_mutex);
 	k_mutex_unlock(&servo_config_mutex);
-	k_mutex_unlock(&robot_delta_mutex);
-	k_mutex_unlock(&leg_positions_mutex);
-	k_mutex_unlock(&servo_offsets_mutex);
-	k_mutex_unlock(&servo_angles_mutex);
 	
 	k_mutex_unlock(&storage_mutex);
 
@@ -988,8 +548,8 @@ int shared_data_load(void) {
 
 	k_mutex_lock(&storage_mutex, K_FOREVER);
 
-	/* Get flash area for data partition */
-	ret = flash_area_open(DATA_PARTITION_ID, &fa);
+	/* Get flash area for settings partition */
+	ret = flash_area_open(SETTINGS_PARTITION_ID, &fa);
 	if (ret != 0) {
 		LOG_ERR("Failed to open flash area: %d", ret);
 		k_mutex_unlock(&storage_mutex);
@@ -1015,292 +575,41 @@ int shared_data_load(void) {
 		return -EINVAL;
 	}
 
-	/* Check version - allow loading from version 1 (without offsets) */
-	if (header.version > STORAGE_VERSION) {
+	/* Check version - only accept version 7 */
+	if (header.version != STORAGE_VERSION) {
 		LOG_WRN("Version mismatch: stored=%d, expected=%d", header.version, STORAGE_VERSION);
 		flash_area_close(fa);
 		k_mutex_unlock(&storage_mutex);
 		return -EINVAL;
 	}
-	
-	/* If loading from version 1, initialize offsets to zero */
-	bool is_v1 = (header.version == 1);
-	bool is_v2_or_v3 = (header.version == 2 || header.version == 3);
-	bool is_v4 = (header.version == 4);
-	bool is_v5 = (header.version == 5);
 
-	/* For version 1, we need to handle the smaller structure */
-	if (is_v1) {
-		/* Version 1 structure (without offsets) */
-		struct {
-			float servo_angles[NUM_SERVO_CHANNELS];
-			float leg_positions[NUM_LEGS][NUM_DIMENSIONS];
-			float robot_delta_position[NUM_DIMENSIONS];
-		} v1_data;
-		
-		/* Read v1 data */
-		ret = flash_area_read(fa, offset + sizeof(struct storage_header), 
-		                      &v1_data, sizeof(v1_data));
-		if (ret != 0) {
-			LOG_ERR("Failed to read v1 data from flash: %d", ret);
-			flash_area_close(fa);
-			k_mutex_unlock(&storage_mutex);
-			return ret;
-		}
-		
-		/* Verify CRC32 for v1 data */
-		calculated_crc = calculate_crc32((const uint8_t *)&v1_data, sizeof(v1_data));
-		if (calculated_crc != header.crc32) {
-			LOG_ERR("CRC32 mismatch: stored=0x%08X, calculated=0x%08X", header.crc32, calculated_crc);
-			flash_area_close(fa);
-			k_mutex_unlock(&storage_mutex);
-			return -EINVAL;
-		}
-		
-		/* Copy v1 data and initialize offsets to zero */
-		k_mutex_lock(&servo_angles_mutex, K_FOREVER);
-		k_mutex_lock(&servo_offsets_mutex, K_FOREVER);
-		k_mutex_lock(&leg_positions_mutex, K_FOREVER);
-		k_mutex_lock(&robot_delta_mutex, K_FOREVER);
-		k_mutex_lock(&servo_config_mutex, K_FOREVER);
-		k_mutex_lock(&adc_calibration_mutex, K_FOREVER);
-		
-		memcpy(shared_data.servo_angles, v1_data.servo_angles, sizeof(v1_data.servo_angles));
-		memcpy(shared_data.leg_positions, v1_data.leg_positions, sizeof(v1_data.leg_positions));
-		memcpy(shared_data.robot_delta_position, v1_data.robot_delta_position, sizeof(v1_data.robot_delta_position));
-		memset(shared_data.servo_offsets, 0, sizeof(shared_data.servo_offsets));  /* Initialize offsets to zero */
-		/* Initialize servo config to defaults */
-		shared_data.servo_center_pulse_us = 1500;
-		shared_data.servo_range_deg = 270.0f;  /* 270 degrees = ±135 degrees */
-		float servo_range_rad = shared_data.servo_range_deg * 3.14159f / 180.0f;
-		shared_data.servo_pulse_range_per_rad = 2000.0f / servo_range_rad;
-		/* Initialize ADC calibration to defaults */
-		for (uint8_t i = 0; i < NUM_SERVO_CHANNELS; i++) {
-			shared_data.adc_zero[i] = 2048;
-			shared_data.adc_scale[i] = 2048.0f / 2.356f;
-		}
-		
-		k_mutex_unlock(&adc_calibration_mutex);
-		k_mutex_unlock(&servo_config_mutex);
-		k_mutex_unlock(&robot_delta_mutex);
-		k_mutex_unlock(&leg_positions_mutex);
-		k_mutex_unlock(&servo_offsets_mutex);
-		k_mutex_unlock(&servo_angles_mutex);
-	} else if (is_v2_or_v3) {
-		/* Version 2-3 structure (with offsets, but without servo config) */
-		struct {
-			float servo_angles[NUM_SERVO_CHANNELS];
-			float servo_offsets[NUM_SERVO_CHANNELS];
-			float leg_positions[NUM_LEGS][NUM_DIMENSIONS];
-			float robot_delta_position[NUM_DIMENSIONS];
-		} v2_v3_data;
-		
-		/* Read v2/v3 data */
-		ret = flash_area_read(fa, offset + sizeof(struct storage_header), 
-		                      &v2_v3_data, sizeof(v2_v3_data));
-		if (ret != 0) {
-			LOG_ERR("Failed to read v2/v3 data from flash: %d", ret);
-			flash_area_close(fa);
-			k_mutex_unlock(&storage_mutex);
-			return ret;
-		}
-		
-		/* Verify CRC32 for v2/v3 data */
-		calculated_crc = calculate_crc32((const uint8_t *)&v2_v3_data, sizeof(v2_v3_data));
-		if (calculated_crc != header.crc32) {
-			LOG_ERR("CRC32 mismatch: stored=0x%08X, calculated=0x%08X", header.crc32, calculated_crc);
-			flash_area_close(fa);
-			k_mutex_unlock(&storage_mutex);
-			return -EINVAL;
-		}
-		
-		/* Copy v2/v3 data and initialize servo config to defaults */
-		k_mutex_lock(&servo_angles_mutex, K_FOREVER);
-		k_mutex_lock(&servo_offsets_mutex, K_FOREVER);
-		k_mutex_lock(&leg_positions_mutex, K_FOREVER);
-		k_mutex_lock(&robot_delta_mutex, K_FOREVER);
-		k_mutex_lock(&servo_config_mutex, K_FOREVER);
-		k_mutex_lock(&adc_calibration_mutex, K_FOREVER);
-		
-		memcpy(shared_data.servo_angles, v2_v3_data.servo_angles, sizeof(v2_v3_data.servo_angles));
-		memcpy(shared_data.servo_offsets, v2_v3_data.servo_offsets, sizeof(v2_v3_data.servo_offsets));
-		memcpy(shared_data.leg_positions, v2_v3_data.leg_positions, sizeof(v2_v3_data.leg_positions));
-		memcpy(shared_data.robot_delta_position, v2_v3_data.robot_delta_position, sizeof(v2_v3_data.robot_delta_position));
-		/* Initialize servo config to defaults */
-		shared_data.servo_center_pulse_us = 1500;
-		shared_data.servo_range_deg = 270.0f;  /* 270 degrees = ±135 degrees */
-		float servo_range_rad = shared_data.servo_range_deg * 3.14159f / 180.0f;
-		shared_data.servo_pulse_range_per_rad = 2000.0f / servo_range_rad;
-		/* Initialize ADC calibration to defaults */
-		for (uint8_t i = 0; i < NUM_SERVO_CHANNELS; i++) {
-			shared_data.adc_zero[i] = 2048;
-			shared_data.adc_scale[i] = 2048.0f / 2.356f;
-		}
-		
-		k_mutex_unlock(&adc_calibration_mutex);
-		k_mutex_unlock(&servo_config_mutex);
-		k_mutex_unlock(&robot_delta_mutex);
-		k_mutex_unlock(&leg_positions_mutex);
-		k_mutex_unlock(&servo_offsets_mutex);
-		k_mutex_unlock(&servo_angles_mutex);
-	} else if (is_v4) {
-		/* Version 4 structure (with offsets and servo config using min/max angles) */
-		/* Need to migrate to version 5 (using range) */
-		struct {
-			float servo_angles[NUM_SERVO_CHANNELS];
-			float servo_offsets[NUM_SERVO_CHANNELS];
-			float leg_positions[NUM_LEGS][NUM_DIMENSIONS];
-			float robot_delta_position[NUM_DIMENSIONS];
-			uint32_t servo_center_pulse_us;
-			float servo_max_angle_rad;
-			float servo_min_angle_rad;
-			float servo_pulse_range_per_rad;
-		} v4_data;
-		
-		/* Read v4 data */
-		ret = flash_area_read(fa, offset + sizeof(struct storage_header), 
-		                      &v4_data, sizeof(v4_data));
-		if (ret != 0) {
-			LOG_ERR("Failed to read v4 data from flash: %d", ret);
-			flash_area_close(fa);
-			k_mutex_unlock(&storage_mutex);
-			return ret;
-		}
-		
-		/* Verify CRC32 for v4 data */
-		calculated_crc = calculate_crc32((const uint8_t *)&v4_data, sizeof(v4_data));
-		if (calculated_crc != header.crc32) {
-			LOG_ERR("CRC32 mismatch: stored=0x%08X, calculated=0x%08X", header.crc32, calculated_crc);
-			flash_area_close(fa);
-			k_mutex_unlock(&storage_mutex);
-			return -EINVAL;
-		}
-		
-		/* Copy v4 data and convert min/max angles to range */
-		k_mutex_lock(&servo_angles_mutex, K_FOREVER);
-		k_mutex_lock(&servo_offsets_mutex, K_FOREVER);
-		k_mutex_lock(&leg_positions_mutex, K_FOREVER);
-		k_mutex_lock(&robot_delta_mutex, K_FOREVER);
-		k_mutex_lock(&servo_config_mutex, K_FOREVER);
-		k_mutex_lock(&adc_calibration_mutex, K_FOREVER);
-		
-		memcpy(shared_data.servo_angles, v4_data.servo_angles, sizeof(v4_data.servo_angles));
-		memcpy(shared_data.servo_offsets, v4_data.servo_offsets, sizeof(v4_data.servo_offsets));
-		memcpy(shared_data.leg_positions, v4_data.leg_positions, sizeof(v4_data.leg_positions));
-		memcpy(shared_data.robot_delta_position, v4_data.robot_delta_position, sizeof(v4_data.robot_delta_position));
-		shared_data.servo_center_pulse_us = v4_data.servo_center_pulse_us;
-		shared_data.servo_pulse_range_per_rad = v4_data.servo_pulse_range_per_rad;
-		/* Convert min/max angles to range */
-		float angle_range_rad = v4_data.servo_max_angle_rad - v4_data.servo_min_angle_rad;
-		shared_data.servo_range_deg = angle_range_rad * 180.0f / 3.14159f;
-		/* Initialize ADC calibration to defaults */
-		for (uint8_t i = 0; i < NUM_SERVO_CHANNELS; i++) {
-			shared_data.adc_zero[i] = 2048;
-			shared_data.adc_scale[i] = 2048.0f / 2.356f;
-		}
-		
-		k_mutex_unlock(&adc_calibration_mutex);
-		k_mutex_unlock(&servo_config_mutex);
-		k_mutex_unlock(&robot_delta_mutex);
-		k_mutex_unlock(&leg_positions_mutex);
-		k_mutex_unlock(&servo_offsets_mutex);
-		k_mutex_unlock(&servo_angles_mutex);
-	} else if (is_v5) {
-		/* Version 5 structure (with offsets and servo config using range, but without ADC calibration) */
-		struct {
-			float servo_angles[NUM_SERVO_CHANNELS];
-			float servo_offsets[NUM_SERVO_CHANNELS];
-			float leg_positions[NUM_LEGS][NUM_DIMENSIONS];
-			float robot_delta_position[NUM_DIMENSIONS];
-			uint32_t servo_center_pulse_us;
-			float servo_range_deg;
-			float servo_pulse_range_per_rad;
-		} v5_data;
-		
-		/* Read v5 data */
-		ret = flash_area_read(fa, offset + sizeof(struct storage_header), 
-		                      &v5_data, sizeof(v5_data));
-		if (ret != 0) {
-			LOG_ERR("Failed to read v5 data from flash: %d", ret);
-			flash_area_close(fa);
-			k_mutex_unlock(&storage_mutex);
-			return ret;
-		}
-		
-		/* Verify CRC32 for v5 data */
-		calculated_crc = calculate_crc32((const uint8_t *)&v5_data, sizeof(v5_data));
-		if (calculated_crc != header.crc32) {
-			LOG_ERR("CRC32 mismatch: stored=0x%08X, calculated=0x%08X", header.crc32, calculated_crc);
-			flash_area_close(fa);
-			k_mutex_unlock(&storage_mutex);
-			return -EINVAL;
-		}
-		
-		/* Copy v5 data and initialize ADC calibration to defaults */
-		k_mutex_lock(&servo_angles_mutex, K_FOREVER);
-		k_mutex_lock(&servo_offsets_mutex, K_FOREVER);
-		k_mutex_lock(&leg_positions_mutex, K_FOREVER);
-		k_mutex_lock(&robot_delta_mutex, K_FOREVER);
-		k_mutex_lock(&servo_config_mutex, K_FOREVER);
-		k_mutex_lock(&adc_calibration_mutex, K_FOREVER);
-		
-		memcpy(shared_data.servo_angles, v5_data.servo_angles, sizeof(v5_data.servo_angles));
-		memcpy(shared_data.servo_offsets, v5_data.servo_offsets, sizeof(v5_data.servo_offsets));
-		memcpy(shared_data.leg_positions, v5_data.leg_positions, sizeof(v5_data.leg_positions));
-		memcpy(shared_data.robot_delta_position, v5_data.robot_delta_position, sizeof(v5_data.robot_delta_position));
-		shared_data.servo_center_pulse_us = v5_data.servo_center_pulse_us;
-		shared_data.servo_range_deg = v5_data.servo_range_deg;
-		shared_data.servo_pulse_range_per_rad = v5_data.servo_pulse_range_per_rad;
-		/* Initialize ADC calibration to defaults */
-		for (uint8_t i = 0; i < NUM_SERVO_CHANNELS; i++) {
-			shared_data.adc_zero[i] = 2048;
-			shared_data.adc_scale[i] = 2048.0f / 2.356f;
-		}
-		
-		k_mutex_unlock(&adc_calibration_mutex);
-		k_mutex_unlock(&servo_config_mutex);
-		k_mutex_unlock(&robot_delta_mutex);
-		k_mutex_unlock(&leg_positions_mutex);
-		k_mutex_unlock(&servo_offsets_mutex);
-		k_mutex_unlock(&servo_angles_mutex);
-	} else {
-		/* Version 6+ structure (with offsets, servo config using range, and ADC calibration) */
-		/* Read data */
-		ret = flash_area_read(fa, offset + sizeof(struct storage_header), 
-		                      &loaded_data, sizeof(struct shared_data_t));
-		if (ret != 0) {
-			LOG_ERR("Failed to read data from flash: %d", ret);
-			flash_area_close(fa);
-			k_mutex_unlock(&storage_mutex);
-			return ret;
-		}
-		
-		/* Verify CRC32 */
-		calculated_crc = calculate_crc32((const uint8_t *)&loaded_data, sizeof(struct shared_data_t));
-		if (calculated_crc != header.crc32) {
-			LOG_ERR("CRC32 mismatch: stored=0x%08X, calculated=0x%08X", header.crc32, calculated_crc);
-			flash_area_close(fa);
-			k_mutex_unlock(&storage_mutex);
-			return -EINVAL;
-		}
-
-		/* Data is valid, copy to shared_data with all mutexes locked */
-		k_mutex_lock(&servo_angles_mutex, K_FOREVER);
-		k_mutex_lock(&servo_offsets_mutex, K_FOREVER);
-		k_mutex_lock(&leg_positions_mutex, K_FOREVER);
-		k_mutex_lock(&robot_delta_mutex, K_FOREVER);
-		k_mutex_lock(&servo_config_mutex, K_FOREVER);
-		k_mutex_lock(&adc_calibration_mutex, K_FOREVER);
-
-		memcpy(&shared_data, &loaded_data, sizeof(struct shared_data_t));
-
-		k_mutex_unlock(&adc_calibration_mutex);
-		k_mutex_unlock(&servo_config_mutex);
-		k_mutex_unlock(&robot_delta_mutex);
-		k_mutex_unlock(&leg_positions_mutex);
-		k_mutex_unlock(&servo_offsets_mutex);
-		k_mutex_unlock(&servo_angles_mutex);
+	/* Read data */
+	ret = flash_area_read(fa, offset + sizeof(struct storage_header), 
+	                      &loaded_data, sizeof(struct shared_data_t));
+	if (ret != 0) {
+		LOG_ERR("Failed to read data from flash: %d", ret);
+		flash_area_close(fa);
+		k_mutex_unlock(&storage_mutex);
+		return ret;
 	}
+	
+	/* Verify CRC32 */
+	calculated_crc = calculate_crc32((const uint8_t *)&loaded_data, sizeof(struct shared_data_t));
+	if (calculated_crc != header.crc32) {
+		LOG_ERR("CRC32 mismatch: stored=0x%08X, calculated=0x%08X", header.crc32, calculated_crc);
+		flash_area_close(fa);
+		k_mutex_unlock(&storage_mutex);
+		return -EINVAL;
+	}
+
+	/* Data is valid, copy to shared_data with all mutexes locked */
+	k_mutex_lock(&servo_config_mutex, K_FOREVER);
+	k_mutex_lock(&adc_calibration_mutex, K_FOREVER);
+
+	memcpy(&shared_data, &loaded_data, sizeof(struct shared_data_t));
+
+	k_mutex_unlock(&adc_calibration_mutex);
+	k_mutex_unlock(&servo_config_mutex);
 
 	flash_area_close(fa);
 	k_mutex_unlock(&storage_mutex);

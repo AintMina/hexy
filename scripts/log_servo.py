@@ -20,6 +20,9 @@ Options:
     -o, --output FILE      Output CSV file (default: servo_log_<timestamp>.csv)
     -i, --interval MS      ADC reading interval in milliseconds (default: 10)
     -a, --average COUNT    ADC averaging count (default: 1)
+    -l, --log-interval MS  Internal logging interval in milliseconds (default: 100)
+                            Set to 0 to disable internal logging
+    --log-output FILE      Output file for internal log data (default: robot_log_<timestamp>.csv)
     -v, --verbose          Show detailed information
 """
 
@@ -45,6 +48,9 @@ SET_ADC_AVERAGE_COUNT_COMMAND = _constants['commands']['SET_ADC_AVERAGE_COUNT']
 SET_ADC_USB_LOG_COMMAND = _constants['commands']['SET_ADC_USB_LOG']
 SET_ADC_ANGLE_CONVERSION_COMMAND = _constants['commands']['SET_ADC_ANGLE_CONVERSION']
 ENABLE_SERVO_CONTROLLER_COMMAND = _constants['commands']['ENABLE_SERVO_CONTROLLER']
+START_LOG_COMMAND = _constants['commands'].get('START_LOG', 70)
+STOP_LOG_COMMAND = _constants['commands'].get('STOP_LOG', 71)
+READ_LOG_COMMAND = _constants['commands'].get('READ_LOG', 72)
 
 NUM_SERVO_CHANNELS = 18
 
@@ -196,6 +202,111 @@ def create_enable_servo_controller_message(enable):
     
     return message
 
+def create_start_log_message(interval_ms):
+    """Create a START_LOG command message"""
+    length = 4  # Four bytes of data (uint32_t)
+    data = list(struct.pack('<I', interval_ms))
+    
+    crc = calculate_crc(PREFIX, length, ID, START_LOG_COMMAND, data)
+    
+    message = struct.pack('B B B B I B',
+                          PREFIX,
+                          length,
+                          ID,
+                          START_LOG_COMMAND,
+                          interval_ms,
+                          crc)
+    
+    return message
+
+def create_stop_log_message():
+    """Create a STOP_LOG command message"""
+    length = 0  # No data
+    data = []
+    
+    crc = calculate_crc(PREFIX, length, ID, STOP_LOG_COMMAND, data)
+    
+    message = struct.pack('B B B B B',
+                          PREFIX,
+                          length,
+                          ID,
+                          STOP_LOG_COMMAND,
+                          crc)
+    
+    return message
+
+def create_read_log_message(start_index, count):
+    """Create a READ_LOG command message"""
+    # Pack start_index and count as little-endian uint32_t
+    data = list(struct.pack('<I', start_index)) + list(struct.pack('<I', count))
+    length = len(data)
+    
+    crc = calculate_crc(PREFIX, length, ID, READ_LOG_COMMAND, data)
+    
+    message = struct.pack('B B B B', PREFIX, length, ID, READ_LOG_COMMAND)
+    message += struct.pack('<I I', start_index, count)
+    message += struct.pack('B', crc)
+    
+    return message
+
+def read_log_metadata(ser):
+    """Read log metadata (total count, is_active)"""
+    message = create_read_log_message(0, 0)
+    ser.write(message)
+    time.sleep(0.1)
+    
+    response = ser.read(100)
+    if len(response) < 5:
+        return None, None
+    
+    parsed = parse_message(response)
+    if parsed is None or parsed[3] != READ_LOG_COMMAND:
+        return None, None
+    
+    data_bytes = parsed[4]
+    if len(data_bytes) < 5:
+        return None, None
+    
+    total_count = struct.unpack('<I', bytes(data_bytes[0:4]))[0]
+    is_active = data_bytes[4] != 0
+    
+    return total_count, is_active
+
+def read_log_entry(ser, index):
+    """Read a single log entry at the given index"""
+    message = create_read_log_message(index, 1)
+    ser.write(message)
+    time.sleep(0.1)
+    
+    response = ser.read(100)
+    if len(response) < 8:
+        return None, None
+    
+    parsed = parse_message(response)
+    if parsed is None or parsed[3] != READ_LOG_COMMAND:
+        return None, None
+    
+    data_bytes = parsed[4]
+    if len(data_bytes) < 8:
+        return None, None
+    
+    start_index = struct.unpack('<I', bytes(data_bytes[0:4]))[0]
+    timestamp_ms = struct.unpack('<I', bytes(data_bytes[4:8]))[0]
+    
+    servo_angles = []
+    if len(data_bytes) >= 80:
+        for i in range(NUM_SERVO_CHANNELS):
+            offset = 8 + i * 4
+            if offset + 4 <= len(data_bytes):
+                angle = struct.unpack('<f', bytes(data_bytes[offset:offset+4]))[0]
+                servo_angles.append(angle)
+            else:
+                servo_angles.append(0.0)
+    else:
+        return None, None
+    
+    return timestamp_ms, servo_angles
+
 def parse_message(data):
     """
     Parse a command message from raw bytes
@@ -281,6 +392,10 @@ def main():
                        help='ADC reading interval in milliseconds (default: 10)')
     parser.add_argument('-a', '--average', type=int, default=1,
                        help='ADC averaging count (1-255, default: 1)')
+    parser.add_argument('-l', '--log-interval', type=int, default=100,
+                       help='Internal logging interval in milliseconds (0 to disable, default: 100)')
+    parser.add_argument('--log-output', type=str, default=None,
+                       help='Output file for internal log data (default: robot_log_<timestamp>.csv)')
     parser.add_argument('-v', '--verbose', action='store_true',
                        help='Show detailed information')
     
@@ -302,6 +417,22 @@ def main():
     if args.average < 1 or args.average > 255:
         print(f"Error: Average count must be between 1 and 255 (got {args.average})")
         sys.exit(1)
+    
+    # Validate log interval
+    if args.log_interval < 0:
+        print(f"Error: Log interval must be >= 0 (got {args.log_interval})")
+        sys.exit(1)
+    if args.log_interval > 0 and args.log_interval < 10:
+        print(f"Warning: Log interval {args.log_interval}ms is very small (minimum recommended: 10ms)")
+    
+    # Generate log output filename if not provided
+    log_output_path = None
+    if args.log_interval > 0:
+        if args.log_output:
+            log_output_path = Path(args.log_output)
+        else:
+            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+            log_output_path = Path(f'robot_log_{timestamp}.csv')
     
     # Generate output filename if not provided
     if args.output:
@@ -329,6 +460,11 @@ def main():
     print(f"Cycles: {args.cycles}")
     print(f"ADC interval: {args.interval}ms")
     print(f"ADC averaging: {args.average} samples")
+    if args.log_interval > 0:
+        print(f"Internal logging: Enabled ({args.log_interval}ms interval)")
+        print(f"Internal log output: {log_output_path}")
+    else:
+        print(f"Internal logging: Disabled")
     print()
     
     try:
@@ -386,6 +522,15 @@ def main():
             time.sleep(0.2)
             ser.reset_input_buffer()
             print("ADC USB logging enabled")
+            
+            # Start internal logging if enabled
+            if args.log_interval > 0:
+                print(f"Starting internal logging (interval: {args.log_interval}ms)...")
+                message = create_start_log_message(args.log_interval)
+                ser.write(message)
+                time.sleep(0.2)
+                ser.reset_input_buffer()
+                print("Internal logging started")
             
             # Final flush and delay
             print("Flushing serial buffer and waiting for settings to take effect...")
@@ -689,6 +834,50 @@ def main():
                 message = create_joints_message(angles)
                 ser.write(message)
                 time.sleep(0.5)
+                
+                # Stop internal logging if enabled
+                if args.log_interval > 0:
+                    print("Stopping internal logging...")
+                    message = create_stop_log_message()
+                    ser.write(message)
+                    time.sleep(0.5)  # Give time for logging to stop
+                    ser.reset_input_buffer()
+                    print("Internal logging stopped")
+                    
+                    # Read and save internal log data
+                    if log_output_path:
+                        print(f"Reading internal log data...")
+                        total_count, is_active = read_log_metadata(ser)
+                        
+                        if total_count is not None and total_count > 0:
+                            print(f"Found {total_count} log entries, saving to {log_output_path}...")
+                            
+                            # Open CSV file for writing
+                            log_csv_file = open(log_output_path, 'w', newline='')
+                            log_csv_writer = csv.writer(log_csv_file)
+                            
+                            # Write CSV header
+                            header = ['index', 'timestamp_ms']
+                            for i in range(NUM_SERVO_CHANNELS):
+                                header.append(f'servo_angle_{i}')
+                            log_csv_writer.writerow(header)
+                            
+                            # Read entries
+                            entries_read = 0
+                            for i in range(total_count):
+                                timestamp_ms, servo_angles = read_log_entry(ser, i)
+                                
+                                if timestamp_ms is not None and servo_angles is not None:
+                                    row = [i, timestamp_ms] + servo_angles
+                                    log_csv_writer.writerow(row)
+                                    entries_read += 1
+                                
+                                time.sleep(0.05)  # Small delay between reads
+                            
+                            log_csv_file.close()
+                            print(f"Saved {entries_read} entries to {log_output_path}")
+                        else:
+                            print(f"No log entries found (total_count: {total_count})")
                 
                 # Cleanup: Disable threads
                 print("\nCleaning up...")

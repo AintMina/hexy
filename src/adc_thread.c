@@ -89,9 +89,8 @@ static void adc_thread_entry(void *p1, void *p2, void *p3) {
 			break;
 		}
 
-		/* Get timestamp at the START of the reading cycle for accurate interval measurement */
-		uint32_t timestamp = k_uptime_get_32();
-		uint32_t work_start_time = timestamp;
+		/* Get timestamp at the START of the reading cycle for interval measurement */
+		uint32_t work_start_time = k_uptime_get_32();
 
 		/* Read all 18 channels */
 		for (uint8_t ch = 0; ch < NUM_ADC_CHANNELS; ch++) {
@@ -161,6 +160,9 @@ static void adc_thread_entry(void *p1, void *p2, void *p3) {
 			}
 		}
 
+		/* Get timestamp AFTER all ADC readings are complete to reflect actual measurement time */
+		uint32_t timestamp = k_uptime_get_32();
+
 		/* Create and publish zbus message directly (no memcpy needed) */
 		struct adc_data_message adc_msg = {
 			.timestamp_ms = timestamp,
@@ -227,7 +229,7 @@ static int adc_thread_create(void) {
 		K_THREAD_STACK_SIZEOF(adc_thread_stack),
 		adc_thread_entry,
 		NULL, NULL, NULL,
-		6,  /* Priority 6 */
+		5,  /* Priority 5 (higher priority than servo controller for lower latency) */
 		0,
 		K_NO_WAIT
 	);
