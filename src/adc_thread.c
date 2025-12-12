@@ -21,7 +21,7 @@ LOG_MODULE_REGISTER(adc_thread, LOG_LEVEL_INF);
 #define ZEPHYR_USER_NODE DT_PATH(zephyr_user)
 
 /* Thread stack and control block */
-#define ADC_THREAD_STACK_SIZE 2048
+#define ADC_THREAD_STACK_SIZE 1536  /* Reduced from 2048 for memory efficiency */
 K_THREAD_STACK_DEFINE(adc_thread_stack, ADC_THREAD_STACK_SIZE);
 static struct k_thread adc_thread_data;
 

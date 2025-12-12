@@ -17,7 +17,7 @@
 LOG_MODULE_REGISTER(servo_controller, LOG_LEVEL_INF);
 
 /* Thread stack and control block */
-#define SERVO_CONTROLLER_THREAD_STACK_SIZE 2048
+#define SERVO_CONTROLLER_THREAD_STACK_SIZE 1536
 K_THREAD_STACK_DEFINE(servo_controller_thread_stack, SERVO_CONTROLLER_THREAD_STACK_SIZE);
 static struct k_thread servo_controller_thread_data;
 
