@@ -21,6 +21,20 @@
 	aliases {
 		mux0 = &mux0;
 		mux-common = &mux_common;
+		generic-data = &generic_data;
+	};
+
+	reserved-memory {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		generic_data: generic_data@20072000 {
+			compatible = "zephyr,memory-region";
+			reg = <0x20072000 DT_SIZE_K(64)>;
+			zephyr,memory-region = "GENERIC_DATA";
+			label = "GENERIC_DATA";
+		};
 	};
 };
 
