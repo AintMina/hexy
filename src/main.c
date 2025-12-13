@@ -33,6 +33,7 @@ LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 #include "command_message.h"
 #include "led.h"
 #include "adc_thread.h"
+#include "imu_thread.h"
 #include "servo_controller.h"
 #include "zbus_message.h"
 #include "shared_data.h"
@@ -111,6 +112,15 @@ int main(void) {
 		/* Continue anyway - DMA logger is not critical */
 	} else {
 		LOG_INF("DMA logger module initialized");
+	}
+
+	/* Initialize IMU thread module */
+	ret = imu_thread_init();
+	if (ret != 0) {
+		LOG_ERR("Failed to initialize IMU thread: %d", ret);
+		/* Continue anyway - IMU thread is not critical */
+	} else {
+		LOG_INF("IMU thread module initialized");
 	}
 
 	LOG_INF("Initialization complete");

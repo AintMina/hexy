@@ -30,6 +30,13 @@ struct robot_log_data_t {
 	float servo_angles[NUM_SERVO_CHANNELS];  /* Servo angles in radians (18 channels) */
 };
 
+/* IMU data structure - for storing accelerometer and gyroscope readings */
+struct imu_data_t {
+	uint32_t timestamp_ms;  /* IMU reading timestamp in milliseconds */
+	int16_t accel[3];       /* Accelerometer data (X, Y, Z) in raw sensor units */
+	int16_t gyro[3];        /* Gyroscope data (X, Y, Z) in raw sensor units */
+};
+
 /**
  * @brief Initialize the robot data module
  * 
@@ -271,6 +278,40 @@ int robot_data_set_adc_log_servo_angles(const float servo_angles[NUM_SERVO_CHANN
  * @return 0 on success, negative error code on failure
  */
 int robot_data_get_adc_log_data(struct robot_log_data_t *log_data);
+
+/* IMU data accessors */
+
+/**
+ * @brief Set IMU accelerometer data
+ * 
+ * Thread-safe write of accelerometer data to the IMU data structure.
+ * 
+ * @param timestamp_ms IMU reading timestamp in milliseconds
+ * @param accel Array of 3 accelerometer values (X, Y, Z) in raw sensor units
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_set_imu_accel(uint32_t timestamp_ms, const int16_t accel[3]);
+
+/**
+ * @brief Set IMU gyroscope data
+ * 
+ * Thread-safe write of gyroscope data to the IMU data structure.
+ * 
+ * @param timestamp_ms IMU reading timestamp in milliseconds
+ * @param gyro Array of 3 gyroscope values (X, Y, Z) in raw sensor units
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_set_imu_gyro(uint32_t timestamp_ms, const int16_t gyro[3]);
+
+/**
+ * @brief Get IMU data
+ * 
+ * Thread-safe read of the complete IMU data structure.
+ * 
+ * @param imu_data_out Output pointer to store IMU data
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_get_imu_data(struct imu_data_t *imu_data_out);
 
 #endif /* ROBOT_DATA_H */
 

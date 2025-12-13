@@ -198,6 +198,104 @@ int shared_data_get_all_adc_calibration(int16_t adc_zero[NUM_SERVO_CHANNELS], fl
  */
 int shared_data_set_all_adc_calibration(const int16_t adc_zero[NUM_SERVO_CHANNELS], const float adc_scale[NUM_SERVO_CHANNELS]);
 
+/* IMU configuration accessors */
+
+/**
+ * @brief Get IMU accelerometer power mode
+ * 
+ * @param pwr_mode Output pointer to store power mode (0=OFF, 2=LP, 3=LN)
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_get_imu_accel_pwr_mode(uint8_t *pwr_mode);
+
+/**
+ * @brief Set IMU accelerometer power mode
+ * 
+ * @param pwr_mode Power mode (0=OFF, 2=LP, 3=LN)
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_set_imu_accel_pwr_mode(uint8_t pwr_mode);
+
+/**
+ * @brief Get IMU accelerometer ODR
+ * 
+ * @param odr Output pointer to store ODR value (0x3-0xF)
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_get_imu_accel_odr(uint8_t *odr);
+
+/**
+ * @brief Set IMU accelerometer ODR
+ * 
+ * @param odr ODR value (0x3-0xF)
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_set_imu_accel_odr(uint8_t odr);
+
+/**
+ * @brief Get IMU accelerometer full scale
+ * 
+ * @param fs Output pointer to store full scale (0x0-0x4)
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_get_imu_accel_fs(uint8_t *fs);
+
+/**
+ * @brief Set IMU accelerometer full scale
+ * 
+ * @param fs Full scale (0x0-0x4)
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_set_imu_accel_fs(uint8_t fs);
+
+/**
+ * @brief Get IMU gyroscope power mode
+ * 
+ * @param pwr_mode Output pointer to store power mode (0=OFF, 1=STANDBY, 2=LP, 3=LN)
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_get_imu_gyro_pwr_mode(uint8_t *pwr_mode);
+
+/**
+ * @brief Set IMU gyroscope power mode
+ * 
+ * @param pwr_mode Power mode (0=OFF, 1=STANDBY, 2=LP, 3=LN)
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_set_imu_gyro_pwr_mode(uint8_t pwr_mode);
+
+/**
+ * @brief Get IMU gyroscope ODR
+ * 
+ * @param odr Output pointer to store ODR value (0x3-0xF)
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_get_imu_gyro_odr(uint8_t *odr);
+
+/**
+ * @brief Set IMU gyroscope ODR
+ * 
+ * @param odr ODR value (0x3-0xF)
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_set_imu_gyro_odr(uint8_t odr);
+
+/**
+ * @brief Get IMU gyroscope full scale
+ * 
+ * @param fs Output pointer to store full scale (0-8)
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_get_imu_gyro_fs(uint8_t *fs);
+
+/**
+ * @brief Set IMU gyroscope full scale
+ * 
+ * @param fs Full scale (0-8)
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_set_imu_gyro_fs(uint8_t fs);
+
 /* Storage functions */
 
 /**

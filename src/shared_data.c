@@ -20,6 +20,13 @@ struct shared_data_t {
 	/* ADC calibration data for converting ADC values to servo angles */
 	int16_t adc_zero[NUM_SERVO_CHANNELS];     /* ADC value at zero angle (radians) */
 	float adc_scale[NUM_SERVO_CHANNELS];      /* ADC units per radian (can be negative) */
+	/* IMU default configuration */
+	uint8_t imu_accel_pwr_mode;  /* Accelerometer power mode (0=OFF, 2=LP, 3=LN) */
+	uint8_t imu_accel_odr;        /* Accelerometer ODR (0x3-0xF, see ACCEL_CONFIG0_ACCEL_ODR_*) */
+	uint8_t imu_accel_fs;         /* Accelerometer full scale (0x0-0x4, see ACCEL_CONFIG0_ACCEL_UI_FS_SEL_*) */
+	uint8_t imu_gyro_pwr_mode;    /* Gyroscope power mode (0=OFF, 1=STANDBY, 2=LP, 3=LN) */
+	uint8_t imu_gyro_odr;         /* Gyroscope ODR (0x3-0xF, see GYRO_CONFIG0_GYRO_ODR_*) */
+	uint8_t imu_gyro_fs;          /* Gyroscope full scale (0-8, see GYRO_CONFIG0_GYRO_UI_FS_SEL_*) */
 };
 
 /* Static instance */
@@ -34,7 +41,7 @@ static bool initialized = false;
 
 /* Flash storage definitions */
 #define STORAGE_MAGIC 0x53484152  /* "SHAR" */
-#define STORAGE_VERSION 7  /* Version 7: Removed robot state data (servo_angles, servo_offsets, leg_positions, robot_delta_position) */
+#define STORAGE_VERSION 9  /* Version 9: Updated IMU power modes to match working reference (LP mode) */
 #define STORAGE_OFFSET 0  /* Store at beginning of settings partition */
 
 /* Storage header structure */
@@ -74,6 +81,20 @@ int shared_data_init_defaults(void) {
 		shared_data.adc_scale[i] = 2048.0f / 2.356f;  /* ADC units per radian */
 	}
 	k_mutex_unlock(&adc_calibration_mutex);
+
+	/* Initialize IMU configuration defaults - matching working reference config
+	 * Working reference: PWR_MGMT0=0x0A (accel mode 2=LP, gyro mode 2=LP),
+	 *                     ACCEL_CONFIG0=0x0F (ODR 0xF=1.5625Hz, FS 0x0),
+	 *                     GYRO_CONFIG0=0x0F (ODR 0xF=1.5625Hz, FS 0x0)
+	 */
+	k_mutex_lock(&servo_config_mutex, K_FOREVER);
+	shared_data.imu_accel_pwr_mode = 2;  /* LP mode (Low Power) - matches working reference */
+	shared_data.imu_accel_odr = 0xF;      /* 0xF = 1.5625 Hz (slowest rate) */
+	shared_data.imu_accel_fs = 0x0;        /* FS 0x0 - matches working reference */
+	shared_data.imu_gyro_pwr_mode = 2;    /* LP mode (Low Power) - matches working reference */
+	shared_data.imu_gyro_odr = 0xF;       /* 0xF = 1.5625 Hz (slowest rate) */
+	shared_data.imu_gyro_fs = 0x0;        /* FS 0x0 - matches working reference */
+	k_mutex_unlock(&servo_config_mutex);
 
 	LOG_INF("Shared data defaults initialized");
 
@@ -413,6 +434,128 @@ int shared_data_set_all_adc_calibration(const int16_t adc_zero[NUM_SERVO_CHANNEL
 	return 0;
 }
 
+/* IMU configuration accessors */
+
+int shared_data_get_imu_accel_pwr_mode(uint8_t *pwr_mode) {
+	if (!initialized || pwr_mode == NULL) {
+		return -EINVAL;
+	}
+	k_mutex_lock(&servo_config_mutex, K_FOREVER);
+	*pwr_mode = shared_data.imu_accel_pwr_mode;
+	k_mutex_unlock(&servo_config_mutex);
+	return 0;
+}
+
+int shared_data_set_imu_accel_pwr_mode(uint8_t pwr_mode) {
+	if (!initialized) {
+		return -EINVAL;
+	}
+	k_mutex_lock(&servo_config_mutex, K_FOREVER);
+	shared_data.imu_accel_pwr_mode = pwr_mode;
+	k_mutex_unlock(&servo_config_mutex);
+	return 0;
+}
+
+int shared_data_get_imu_accel_odr(uint8_t *odr) {
+	if (!initialized || odr == NULL) {
+		return -EINVAL;
+	}
+	k_mutex_lock(&servo_config_mutex, K_FOREVER);
+	*odr = shared_data.imu_accel_odr;
+	k_mutex_unlock(&servo_config_mutex);
+	return 0;
+}
+
+int shared_data_set_imu_accel_odr(uint8_t odr) {
+	if (!initialized) {
+		return -EINVAL;
+	}
+	k_mutex_lock(&servo_config_mutex, K_FOREVER);
+	shared_data.imu_accel_odr = odr;
+	k_mutex_unlock(&servo_config_mutex);
+	return 0;
+}
+
+int shared_data_get_imu_accel_fs(uint8_t *fs) {
+	if (!initialized || fs == NULL) {
+		return -EINVAL;
+	}
+	k_mutex_lock(&servo_config_mutex, K_FOREVER);
+	*fs = shared_data.imu_accel_fs;
+	k_mutex_unlock(&servo_config_mutex);
+	return 0;
+}
+
+int shared_data_set_imu_accel_fs(uint8_t fs) {
+	if (!initialized) {
+		return -EINVAL;
+	}
+	k_mutex_lock(&servo_config_mutex, K_FOREVER);
+	shared_data.imu_accel_fs = fs;
+	k_mutex_unlock(&servo_config_mutex);
+	return 0;
+}
+
+int shared_data_get_imu_gyro_pwr_mode(uint8_t *pwr_mode) {
+	if (!initialized || pwr_mode == NULL) {
+		return -EINVAL;
+	}
+	k_mutex_lock(&servo_config_mutex, K_FOREVER);
+	*pwr_mode = shared_data.imu_gyro_pwr_mode;
+	k_mutex_unlock(&servo_config_mutex);
+	return 0;
+}
+
+int shared_data_set_imu_gyro_pwr_mode(uint8_t pwr_mode) {
+	if (!initialized) {
+		return -EINVAL;
+	}
+	k_mutex_lock(&servo_config_mutex, K_FOREVER);
+	shared_data.imu_gyro_pwr_mode = pwr_mode;
+	k_mutex_unlock(&servo_config_mutex);
+	return 0;
+}
+
+int shared_data_get_imu_gyro_odr(uint8_t *odr) {
+	if (!initialized || odr == NULL) {
+		return -EINVAL;
+	}
+	k_mutex_lock(&servo_config_mutex, K_FOREVER);
+	*odr = shared_data.imu_gyro_odr;
+	k_mutex_unlock(&servo_config_mutex);
+	return 0;
+}
+
+int shared_data_set_imu_gyro_odr(uint8_t odr) {
+	if (!initialized) {
+		return -EINVAL;
+	}
+	k_mutex_lock(&servo_config_mutex, K_FOREVER);
+	shared_data.imu_gyro_odr = odr;
+	k_mutex_unlock(&servo_config_mutex);
+	return 0;
+}
+
+int shared_data_get_imu_gyro_fs(uint8_t *fs) {
+	if (!initialized || fs == NULL) {
+		return -EINVAL;
+	}
+	k_mutex_lock(&servo_config_mutex, K_FOREVER);
+	*fs = shared_data.imu_gyro_fs;
+	k_mutex_unlock(&servo_config_mutex);
+	return 0;
+}
+
+int shared_data_set_imu_gyro_fs(uint8_t fs) {
+	if (!initialized) {
+		return -EINVAL;
+	}
+	k_mutex_lock(&servo_config_mutex, K_FOREVER);
+	shared_data.imu_gyro_fs = fs;
+	k_mutex_unlock(&servo_config_mutex);
+	return 0;
+}
+
 /* Storage functions */
 
 /**
@@ -575,7 +718,7 @@ int shared_data_load(void) {
 		return -EINVAL;
 	}
 
-	/* Check version - only accept version 7 */
+	/* Check version - only accept current version */
 	if (header.version != STORAGE_VERSION) {
 		LOG_WRN("Version mismatch: stored=%d, expected=%d", header.version, STORAGE_VERSION);
 		flash_area_close(fa);

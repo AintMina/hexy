@@ -20,10 +20,13 @@ struct robot_data_t {
 static struct robot_data_t robot_data;
 /* Robot log data structure - for logging ADC timestamp, ADC values, and servo angles */
 static struct robot_log_data_t robot_log_data;
+/* IMU data structure - for storing accelerometer and gyroscope readings */
+static struct imu_data_t imu_data;
 
-/* Mutexes for robot data and log data */
+/* Mutexes for robot data, log data, and IMU data */
 static struct k_mutex robot_data_mutex;
 static struct k_mutex robot_log_data_mutex;
+static struct k_mutex imu_data_mutex;
 
 
 static bool initialized = false;
@@ -36,9 +39,13 @@ int robot_data_init(void) {
 	/* Initialize mutexes */
 	k_mutex_init(&robot_data_mutex);
 	k_mutex_init(&robot_log_data_mutex);
+	k_mutex_init(&imu_data_mutex);
 	
 	/* Initialize robot log data */
 	memset(&robot_log_data, 0, sizeof(robot_log_data));
+
+	/* Initialize IMU data */
+	memset(&imu_data, 0, sizeof(imu_data));
 
 	/* Initialize all data to zero */
 	memset(&robot_data, 0, sizeof(robot_data));
@@ -471,6 +478,62 @@ int robot_data_get_adc_log_data(struct robot_log_data_t *log_data) {
 	k_mutex_lock(&robot_log_data_mutex, K_FOREVER);
 	memcpy(log_data, &robot_log_data, sizeof(robot_log_data));
 	k_mutex_unlock(&robot_log_data_mutex);
+
+	return 0;
+}
+
+/* IMU data accessors */
+
+int robot_data_set_imu_accel(uint32_t timestamp_ms, const int16_t accel[3]) {
+	if (!initialized) {
+		LOG_ERR("Robot data module not initialized");
+		return -EINVAL;
+	}
+	if (accel == NULL) {
+		return -EINVAL;
+	}
+
+	k_mutex_lock(&imu_data_mutex, K_FOREVER);
+	imu_data.timestamp_ms = timestamp_ms;
+	imu_data.accel[0] = accel[0];
+	imu_data.accel[1] = accel[1];
+	imu_data.accel[2] = accel[2];
+	k_mutex_unlock(&imu_data_mutex);
+
+	return 0;
+}
+
+int robot_data_set_imu_gyro(uint32_t timestamp_ms, const int16_t gyro[3]) {
+	if (!initialized) {
+		LOG_ERR("Robot data module not initialized");
+		return -EINVAL;
+	}
+	if (gyro == NULL) {
+		return -EINVAL;
+	}
+
+	k_mutex_lock(&imu_data_mutex, K_FOREVER);
+	imu_data.timestamp_ms = timestamp_ms;
+	imu_data.gyro[0] = gyro[0];
+	imu_data.gyro[1] = gyro[1];
+	imu_data.gyro[2] = gyro[2];
+	k_mutex_unlock(&imu_data_mutex);
+
+	return 0;
+}
+
+int robot_data_get_imu_data(struct imu_data_t *imu_data_out) {
+	if (!initialized) {
+		LOG_ERR("Robot data module not initialized");
+		return -EINVAL;
+	}
+	if (imu_data_out == NULL) {
+		return -EINVAL;
+	}
+
+	k_mutex_lock(&imu_data_mutex, K_FOREVER);
+	memcpy(imu_data_out, &imu_data, sizeof(struct imu_data_t));
+	k_mutex_unlock(&imu_data_mutex);
 
 	return 0;
 }

@@ -2,6 +2,7 @@
 #include "command_message.h"
 #include "zbus_message.h"
 #include "adc_thread.h"
+#include "imu_thread.h"
 #include "servo_controller.h"
 #include "shared_data.h"
 #include "robot_data.h"
@@ -13,6 +14,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/zbus/zbus.h>
+#include <zephyr/sys/reboot.h>
 #include <string.h>
 
 LOG_MODULE_REGISTER(command_handler, LOG_LEVEL_INF);
@@ -886,6 +888,268 @@ int command_handler_process(struct command_message_t *msg) {
 				LOG_WRN("READ_DATA_LOG command received with insufficient data (need 4 bytes, got %d)", msg->length);
 				return -EINVAL;
 			}
+			break;
+		}
+
+		case ENABLE_IMU_ACCEL: {
+			/* ENABLE_IMU_ACCEL command: Enable/disable accelerometer
+			 * Format: data[0] = enable flag (0 = disable, non-zero = enable)
+			 */
+			if (msg->length >= 1) {
+				uint8_t enable_flag = msg->data[0];
+				
+				if (enable_flag != 0) {
+					int ret = imu_thread_enable_accel();
+					if (ret != 0) {
+						LOG_ERR("Failed to enable accelerometer: %d", ret);
+						return ret;
+					}
+					LOG_INF("ENABLE_IMU_ACCEL: Accelerometer enabled");
+				} else {
+					int ret = imu_thread_disable_accel();
+					if (ret != 0) {
+						LOG_ERR("Failed to disable accelerometer: %d", ret);
+						return ret;
+					}
+					LOG_INF("ENABLE_IMU_ACCEL: Accelerometer disabled");
+				}
+			} else {
+				/* No data provided - toggle current state */
+				if (imu_thread_is_accel_enabled()) {
+					imu_thread_disable_accel();
+					LOG_INF("ENABLE_IMU_ACCEL: Accelerometer disabled (toggle)");
+				} else {
+					imu_thread_enable_accel();
+					LOG_INF("ENABLE_IMU_ACCEL: Accelerometer enabled (toggle)");
+				}
+			}
+			break;
+		}
+
+		case ENABLE_IMU_GYRO: {
+			/* ENABLE_IMU_GYRO command: Enable/disable gyroscope
+			 * Format: data[0] = enable flag (0 = disable, non-zero = enable)
+			 */
+			if (msg->length >= 1) {
+				uint8_t enable_flag = msg->data[0];
+				
+				if (enable_flag != 0) {
+					int ret = imu_thread_enable_gyro();
+					if (ret != 0) {
+						LOG_ERR("Failed to enable gyroscope: %d", ret);
+						return ret;
+					}
+					LOG_INF("ENABLE_IMU_GYRO: Gyroscope enabled");
+				} else {
+					int ret = imu_thread_disable_gyro();
+					if (ret != 0) {
+						LOG_ERR("Failed to disable gyroscope: %d", ret);
+						return ret;
+					}
+					LOG_INF("ENABLE_IMU_GYRO: Gyroscope disabled");
+				}
+			} else {
+				/* No data provided - toggle current state */
+				if (imu_thread_is_gyro_enabled()) {
+					imu_thread_disable_gyro();
+					LOG_INF("ENABLE_IMU_GYRO: Gyroscope disabled (toggle)");
+				} else {
+					imu_thread_enable_gyro();
+					LOG_INF("ENABLE_IMU_GYRO: Gyroscope enabled (toggle)");
+				}
+			}
+			break;
+		}
+
+		case GET_IMU_DATA: {
+			/* GET_IMU_DATA command: Read and publish IMU data over USB
+			 * Response: timestamp (4 bytes) + accel[3] (6 bytes, int16_t) + gyro[3] (6 bytes, int16_t) = 16 bytes
+			 */
+			struct imu_data_t imu_data;
+			int ret;
+
+			ret = robot_data_get_imu_data(&imu_data);
+			if (ret != 0) {
+				LOG_ERR("Failed to get IMU data: %d", ret);
+				return ret;
+			}
+
+			/* Prepare response data: timestamp (4) + accel[3] (6) + gyro[3] (6) = 16 bytes */
+			struct usb_output_message usb_output_msg;
+			uint8_t response_data[16];
+
+			/* Pack timestamp (4 bytes, little-endian) */
+			memcpy(&response_data[0], &imu_data.timestamp_ms, sizeof(uint32_t));
+
+			/* Pack accelerometer data (6 bytes, 3 x int16_t, little-endian) */
+			memcpy(&response_data[4], imu_data.accel, sizeof(imu_data.accel));
+
+			/* Pack gyroscope data (6 bytes, 3 x int16_t, little-endian) */
+			memcpy(&response_data[10], imu_data.gyro, sizeof(imu_data.gyro));
+
+			/* Create and send response message */
+			command_create_message(&usb_output_msg.cmd_msg, sizeof(response_data), GET_IMU_DATA, response_data);
+			zbus_chan_pub(&usb_output_chan, &usb_output_msg, K_NO_WAIT);
+
+			LOG_DBG("GET_IMU_DATA: Published IMU data (timestamp=%u)", imu_data.timestamp_ms);
+			break;
+		}
+
+		case SET_IMU_USB_LOG: {
+			/* SET_IMU_USB_LOG command: Enable/disable automatic IMU data publishing to USB
+			 * Format: data[0] = enable flag (0 = disable, non-zero = enable)
+			 */
+			if (msg->length >= 1) {
+				bool enable = msg->data[0] != 0;
+				
+				int ret = imu_thread_set_usb_log(enable);
+				if (ret != 0) {
+					LOG_ERR("Failed to set IMU USB log state: %d", ret);
+					return ret;
+				}
+				LOG_INF("SET_IMU_USB_LOG: IMU USB logging %s", enable ? "enabled" : "disabled");
+			} else {
+				/* No data provided - toggle current state */
+				if (imu_thread_get_usb_log()) {
+					imu_thread_set_usb_log(false);
+					LOG_INF("SET_IMU_USB_LOG: IMU USB logging disabled (toggle)");
+				} else {
+					imu_thread_set_usb_log(true);
+					LOG_INF("SET_IMU_USB_LOG: IMU USB logging enabled (toggle)");
+				}
+			}
+			break;
+		}
+
+		case GET_IMU_CONFIG: {
+			/* GET_IMU_CONFIG command: Get IMU configuration settings
+			 * Response: 6 bytes: accel_pwr_mode (1), accel_odr (1), accel_fs (1),
+			 *                      gyro_pwr_mode (1), gyro_odr (1), gyro_fs (1)
+			 */
+			uint8_t accel_pwr_mode, accel_odr, accel_fs;
+			uint8_t gyro_pwr_mode, gyro_odr, gyro_fs;
+			int ret;
+
+			ret = shared_data_get_imu_accel_pwr_mode(&accel_pwr_mode);
+			if (ret != 0) {
+				LOG_ERR("Failed to get accel power mode: %d", ret);
+				return ret;
+			}
+			ret = shared_data_get_imu_accel_odr(&accel_odr);
+			if (ret != 0) {
+				LOG_ERR("Failed to get accel ODR: %d", ret);
+				return ret;
+			}
+			ret = shared_data_get_imu_accel_fs(&accel_fs);
+			if (ret != 0) {
+				LOG_ERR("Failed to get accel FS: %d", ret);
+				return ret;
+			}
+			ret = shared_data_get_imu_gyro_pwr_mode(&gyro_pwr_mode);
+			if (ret != 0) {
+				LOG_ERR("Failed to get gyro power mode: %d", ret);
+				return ret;
+			}
+			ret = shared_data_get_imu_gyro_odr(&gyro_odr);
+			if (ret != 0) {
+				LOG_ERR("Failed to get gyro ODR: %d", ret);
+				return ret;
+			}
+			ret = shared_data_get_imu_gyro_fs(&gyro_fs);
+			if (ret != 0) {
+				LOG_ERR("Failed to get gyro FS: %d", ret);
+				return ret;
+			}
+
+			/* Prepare response data: 6 bytes */
+			struct usb_output_message usb_output_msg;
+			uint8_t response_data[6];
+			response_data[0] = accel_pwr_mode;
+			response_data[1] = accel_odr;
+			response_data[2] = accel_fs;
+			response_data[3] = gyro_pwr_mode;
+			response_data[4] = gyro_odr;
+			response_data[5] = gyro_fs;
+
+			command_create_message(&usb_output_msg.cmd_msg, sizeof(response_data), GET_IMU_CONFIG, response_data);
+			zbus_chan_pub(&usb_output_chan, &usb_output_msg, K_NO_WAIT);
+
+			LOG_INF("GET_IMU_CONFIG: accel_pwr=%d, accel_odr=0x%02X, accel_fs=0x%02X, gyro_pwr=%d, gyro_odr=0x%02X, gyro_fs=%d",
+				accel_pwr_mode, accel_odr, accel_fs, gyro_pwr_mode, gyro_odr, gyro_fs);
+			break;
+		}
+
+		case SET_IMU_CONFIG: {
+			/* SET_IMU_CONFIG command: Set IMU configuration settings
+			 * Format: 6 bytes: accel_pwr_mode (1), accel_odr (1), accel_fs (1),
+			 *                    gyro_pwr_mode (1), gyro_odr (1), gyro_fs (1)
+			 */
+			if (msg->length >= 6) {
+				uint8_t accel_pwr_mode = msg->data[0];
+				uint8_t accel_odr = msg->data[1];
+				uint8_t accel_fs = msg->data[2];
+				uint8_t gyro_pwr_mode = msg->data[3];
+				uint8_t gyro_odr = msg->data[4];
+				uint8_t gyro_fs = msg->data[5];
+				int ret;
+
+				/* Set all IMU settings */
+				ret = shared_data_set_imu_accel_pwr_mode(accel_pwr_mode);
+				if (ret != 0) {
+					LOG_ERR("Failed to set accel power mode: %d", ret);
+					return ret;
+				}
+				ret = shared_data_set_imu_accel_odr(accel_odr);
+				if (ret != 0) {
+					LOG_ERR("Failed to set accel ODR: %d", ret);
+					return ret;
+				}
+				ret = shared_data_set_imu_accel_fs(accel_fs);
+				if (ret != 0) {
+					LOG_ERR("Failed to set accel FS: %d", ret);
+					return ret;
+				}
+				ret = shared_data_set_imu_gyro_pwr_mode(gyro_pwr_mode);
+				if (ret != 0) {
+					LOG_ERR("Failed to set gyro power mode: %d", ret);
+					return ret;
+				}
+				ret = shared_data_set_imu_gyro_odr(gyro_odr);
+				if (ret != 0) {
+					LOG_ERR("Failed to set gyro ODR: %d", ret);
+					return ret;
+				}
+				ret = shared_data_set_imu_gyro_fs(gyro_fs);
+				if (ret != 0) {
+					LOG_ERR("Failed to set gyro FS: %d", ret);
+					return ret;
+				}
+
+				/* Reconfigure IMU with new settings */
+				ret = imu_thread_reconfigure();
+				if (ret != 0) {
+					LOG_ERR("Failed to reconfigure IMU: %d", ret);
+					return ret;
+				}
+
+				LOG_INF("SET_IMU_CONFIG: accel_pwr=%d, accel_odr=0x%02X, accel_fs=0x%02X, gyro_pwr=%d, gyro_odr=0x%02X, gyro_fs=%d",
+					accel_pwr_mode, accel_odr, accel_fs, gyro_pwr_mode, gyro_odr, gyro_fs);
+			} else {
+				LOG_WRN("SET_IMU_CONFIG command received with insufficient data (need 6 bytes, got %d)", msg->length);
+				return -EINVAL;
+			}
+			break;
+		}
+
+		case REBOOT_DEVICE: {
+			/* REBOOT_DEVICE command: Reboot the device
+			 * No data required
+			 */
+			LOG_INF("REBOOT_DEVICE: Rebooting device...");
+			/* Give time for log message to be sent */
+			k_msleep(100);
+			/* Reboot using sys_reboot */
+			sys_reboot(SYS_REBOOT_COLD);
 			break;
 		}
 

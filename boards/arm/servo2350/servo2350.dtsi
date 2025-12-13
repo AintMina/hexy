@@ -34,6 +34,15 @@
 		};
 	};
 
+	imu_int1_pin {
+		compatible = "gpio-keys";
+
+		imu_int1: imu_int1 {
+			gpios = <&gpio0 22 GPIO_ACTIVE_HIGH>;
+			label = "IMU_INT1";
+		};
+	};
+
 	pwm_servos {
         compatible = "pwm-leds";
         
@@ -117,6 +126,7 @@
 		led0 = &led0;
 		led1 = &led1;
         imu = &icm45686;
+		imu-int1 = &imu_int1;
 		servo1 = &servo1;
 		servo2 = &servo2;
 		servo3 = &servo3;
@@ -246,8 +256,8 @@ gpio0_lo: &gpio0 {
         compatible = "invensense,icm42688";
         reg = <0x68>;
         
-        int1-gpios = <&gpio0 12 GPIO_ACTIVE_HIGH>;
-        int2-gpios = <&gpio0 13 GPIO_ACTIVE_HIGH>;
+        int1-gpios = <&gpio0 22 GPIO_ACTIVE_HIGH>;
+        int2-gpios = <&gpio0 23 GPIO_ACTIVE_HIGH>;
         
 		accel-pwr-mode = <3>;
 		accel-ord = <9>;
@@ -312,3 +322,5 @@ pico_i2c1: &i2c1 {};
 pico_serial: &uart0 {};
 
 zephyr_i2c: &i2c0 {};
+
+imu: &icm45686 {};
