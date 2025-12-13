@@ -2,7 +2,7 @@
 #include "zbus_message.h"
 #include "command_message.h"
 #include "mux.h"
-#include "shared_data.h"
+#include "device_settings.h"
 #include "robot_data.h"
 
 #include <zephyr/kernel.h>
@@ -37,7 +37,7 @@ static bool adc_usb_log_enabled = true; /* Default: USB logging disabled to prev
 static bool adc_angle_conversion_enabled = false; /* Default: angle conversion enabled */
 static struct k_mutex adc_state_mutex;
 
-/* ADC calibration data (loaded from shared_data in init) */
+/* ADC calibration data (loaded from device_settings in init) */
 static int16_t adc_zero[NUM_ADC_CHANNELS];
 static float adc_scale[NUM_ADC_CHANNELS];
 
@@ -358,8 +358,8 @@ int adc_thread_init(void) {
 	/* Initialize mutex */
 	k_mutex_init(&adc_state_mutex);
 
-	/* Load ADC calibration data from shared_data */
-	ret = shared_data_get_all_adc_calibration(adc_zero, adc_scale);
+	/* Load ADC calibration data from device_settings */
+	ret = device_settings_get_all_adc_calibration(adc_zero, adc_scale);
 	if (ret != 0) {
 		LOG_ERR("Failed to load ADC calibration data: %d", ret);
 		/* Use default values if loading fails */
@@ -369,7 +369,7 @@ int adc_thread_init(void) {
 		}
 		LOG_WRN("Using default ADC calibration values");
 	} else {
-		LOG_INF("ADC calibration data loaded from shared_data");
+		LOG_INF("ADC calibration data loaded from device_settings");
 	}
 
 	/* Check if zephyr,user node exists and has io-channels */

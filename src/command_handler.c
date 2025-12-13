@@ -4,7 +4,7 @@
 #include "adc_thread.h"
 #include "imu_thread.h"
 #include "servo_controller.h"
-#include "shared_data.h"
+#include "device_settings.h"
 #include "robot_data.h"
 #include "dma_logger.h"
 #include "usb.h"
@@ -544,7 +544,7 @@ int command_handler_process(struct command_message_t *msg) {
 
 		case SAVE_SERVO_SETTINGS: {
 			/* Save servo offsets to flash */
-			int ret = shared_data_save();
+			int ret = device_settings_save();
 			if (ret == 0) {
 				LOG_INF("SAVE_SERVO_SETTINGS: Servo offsets saved to flash");
 			} else {
@@ -645,7 +645,7 @@ int command_handler_process(struct command_message_t *msg) {
 					return -EINVAL;
 				}
 				
-				int ret = shared_data_set_adc_calibration(channel, adc_zero, adc_scale);
+				int ret = device_settings_set_adc_calibration(channel, adc_zero, adc_scale);
 				if (ret == 0) {
 					LOG_INF("SET_ADC_CALIBRATION: Channel %d: adc_zero=%d, adc_scale=%.3f", 
 					        channel, adc_zero, adc_scale);
@@ -696,32 +696,32 @@ int command_handler_process(struct command_message_t *msg) {
 			float range_deg, max_angle;
 			int ret;
 
-			/* Get all servo configuration values from shared_data */
-			ret = shared_data_get_servo_center_pulse(&center_pulse);
+			/* Get all servo configuration values from device_settings */
+			ret = device_settings_get_servo_center_pulse(&center_pulse);
 			if (ret != 0) {
 				LOG_ERR("Failed to get servo center pulse: %d", ret);
 				return ret;
 			}
 
-			ret = shared_data_get_servo_range(&range_deg);
+			ret = device_settings_get_servo_range(&range_deg);
 			if (ret != 0) {
 				LOG_ERR("Failed to get servo range: %d", ret);
 				return ret;
 			}
 
-			ret = shared_data_get_servo_min_pulse(&min_pulse);
+			ret = device_settings_get_servo_min_pulse(&min_pulse);
 			if (ret != 0) {
 				LOG_ERR("Failed to get servo min pulse: %d", ret);
 				return ret;
 			}
 
-			ret = shared_data_get_servo_max_pulse(&max_pulse);
+			ret = device_settings_get_servo_max_pulse(&max_pulse);
 			if (ret != 0) {
 				LOG_ERR("Failed to get servo max pulse: %d", ret);
 				return ret;
 			}
 
-			ret = shared_data_get_servo_max_angle(&max_angle);
+			ret = device_settings_get_servo_max_angle(&max_angle);
 			if (ret != 0) {
 				LOG_ERR("Failed to get servo max angle: %d", ret);
 				return ret;
@@ -767,13 +767,13 @@ int command_handler_process(struct command_message_t *msg) {
 				}
 
 				/* Set servo configuration values */
-				ret = shared_data_set_servo_center_pulse(center_pulse);
+				ret = device_settings_set_servo_center_pulse(center_pulse);
 				if (ret != 0) {
 					LOG_ERR("Failed to set servo center pulse: %d", ret);
 					return ret;
 				}
 
-				ret = shared_data_set_servo_range(range_deg);
+				ret = device_settings_set_servo_range(range_deg);
 				if (ret != 0) {
 					LOG_ERR("Failed to set servo range: %d", ret);
 					return ret;
@@ -783,7 +783,7 @@ int command_handler_process(struct command_message_t *msg) {
 				ret = servo_controller_refresh_config();
 				if (ret != 0) {
 					LOG_WRN("Failed to refresh servo config cache: %d", ret);
-					/* Continue anyway - values are set in shared_data */
+					/* Continue anyway - values are set in device_settings */
 				}
 
 				LOG_INF("SET_SERVO_CONFIG: center=%u, range=%.1f deg",
@@ -1030,42 +1030,42 @@ int command_handler_process(struct command_message_t *msg) {
 			uint8_t gyro_pwr_mode, gyro_odr, gyro_fs, gyro_lpf;
 			int ret;
 
-			ret = shared_data_get_imu_accel_pwr_mode(&accel_pwr_mode);
+			ret = device_settings_get_imu_accel_pwr_mode(&accel_pwr_mode);
 			if (ret != 0) {
 				LOG_ERR("Failed to get accel power mode: %d", ret);
 				return ret;
 			}
-			ret = shared_data_get_imu_accel_odr(&accel_odr);
+			ret = device_settings_get_imu_accel_odr(&accel_odr);
 			if (ret != 0) {
 				LOG_ERR("Failed to get accel ODR: %d", ret);
 				return ret;
 			}
-			ret = shared_data_get_imu_accel_fs(&accel_fs);
+			ret = device_settings_get_imu_accel_fs(&accel_fs);
 			if (ret != 0) {
 				LOG_ERR("Failed to get accel FS: %d", ret);
 				return ret;
 			}
-			ret = shared_data_get_imu_accel_lpf(&accel_lpf);
+			ret = device_settings_get_imu_accel_lpf(&accel_lpf);
 			if (ret != 0) {
 				LOG_ERR("Failed to get accel LPF: %d", ret);
 				return ret;
 			}
-			ret = shared_data_get_imu_gyro_pwr_mode(&gyro_pwr_mode);
+			ret = device_settings_get_imu_gyro_pwr_mode(&gyro_pwr_mode);
 			if (ret != 0) {
 				LOG_ERR("Failed to get gyro power mode: %d", ret);
 				return ret;
 			}
-			ret = shared_data_get_imu_gyro_odr(&gyro_odr);
+			ret = device_settings_get_imu_gyro_odr(&gyro_odr);
 			if (ret != 0) {
 				LOG_ERR("Failed to get gyro ODR: %d", ret);
 				return ret;
 			}
-			ret = shared_data_get_imu_gyro_fs(&gyro_fs);
+			ret = device_settings_get_imu_gyro_fs(&gyro_fs);
 			if (ret != 0) {
 				LOG_ERR("Failed to get gyro FS: %d", ret);
 				return ret;
 			}
-			ret = shared_data_get_imu_gyro_lpf(&gyro_lpf);
+			ret = device_settings_get_imu_gyro_lpf(&gyro_lpf);
 			if (ret != 0) {
 				LOG_ERR("Failed to get gyro LPF: %d", ret);
 				return ret;
@@ -1108,42 +1108,42 @@ int command_handler_process(struct command_message_t *msg) {
 				int ret;
 
 				/* Set all IMU settings */
-				ret = shared_data_set_imu_accel_pwr_mode(accel_pwr_mode);
+				ret = device_settings_set_imu_accel_pwr_mode(accel_pwr_mode);
 				if (ret != 0) {
 					LOG_ERR("Failed to set accel power mode: %d", ret);
 					return ret;
 				}
-				ret = shared_data_set_imu_accel_odr(accel_odr);
+				ret = device_settings_set_imu_accel_odr(accel_odr);
 				if (ret != 0) {
 					LOG_ERR("Failed to set accel ODR: %d", ret);
 					return ret;
 				}
-				ret = shared_data_set_imu_accel_fs(accel_fs);
+				ret = device_settings_set_imu_accel_fs(accel_fs);
 				if (ret != 0) {
 					LOG_ERR("Failed to set accel FS: %d", ret);
 					return ret;
 				}
-				ret = shared_data_set_imu_accel_lpf(accel_lpf);
+				ret = device_settings_set_imu_accel_lpf(accel_lpf);
 				if (ret != 0) {
 					LOG_ERR("Failed to set accel LPF: %d", ret);
 					return ret;
 				}
-				ret = shared_data_set_imu_gyro_pwr_mode(gyro_pwr_mode);
+				ret = device_settings_set_imu_gyro_pwr_mode(gyro_pwr_mode);
 				if (ret != 0) {
 					LOG_ERR("Failed to set gyro power mode: %d", ret);
 					return ret;
 				}
-				ret = shared_data_set_imu_gyro_odr(gyro_odr);
+				ret = device_settings_set_imu_gyro_odr(gyro_odr);
 				if (ret != 0) {
 					LOG_ERR("Failed to set gyro ODR: %d", ret);
 					return ret;
 				}
-				ret = shared_data_set_imu_gyro_fs(gyro_fs);
+				ret = device_settings_set_imu_gyro_fs(gyro_fs);
 				if (ret != 0) {
 					LOG_ERR("Failed to set gyro FS: %d", ret);
 					return ret;
 				}
-				ret = shared_data_set_imu_gyro_lpf(gyro_lpf);
+				ret = device_settings_set_imu_gyro_lpf(gyro_lpf);
 				if (ret != 0) {
 					LOG_ERR("Failed to set gyro LPF: %d", ret);
 					return ret;

@@ -2,7 +2,7 @@
 #include "robot_data.h"
 #include "zbus_message.h"
 #include "command_message.h"
-#include "shared_data.h"
+#include "device_settings.h"
 
 #include <zephyr/kernel.h>
 #include <zephyr/zbus/zbus.h>
@@ -100,7 +100,7 @@ static int imu_read_regs(uint8_t reg, uint8_t *data, uint8_t len) {
 }
 
 /**
- * @brief Configure IMU using settings from shared_data
+ * @brief Configure IMU using settings from device_settings
  * Based on reference code from i2c_test
  */
 static int imu_configure(void) {
@@ -108,43 +108,43 @@ static int imu_configure(void) {
 	uint8_t accel_pwr_mode, accel_odr, accel_fs, accel_lpf;
 	uint8_t gyro_pwr_mode, gyro_odr, gyro_fs, gyro_lpf;
 
-	/* Get settings from shared_data */
-	ret = shared_data_get_imu_accel_pwr_mode(&accel_pwr_mode);
+	/* Get settings from device_settings */
+	ret = device_settings_get_imu_accel_pwr_mode(&accel_pwr_mode);
 	if (ret != 0) {
 		LOG_ERR("Failed to get accel power mode: %d", ret);
 		return ret;
 	}
-	ret = shared_data_get_imu_accel_odr(&accel_odr);
+	ret = device_settings_get_imu_accel_odr(&accel_odr);
 	if (ret != 0) {
 		LOG_ERR("Failed to get accel ODR: %d", ret);
 		return ret;
 	}
-	ret = shared_data_get_imu_accel_fs(&accel_fs);
+	ret = device_settings_get_imu_accel_fs(&accel_fs);
 	if (ret != 0) {
 		LOG_ERR("Failed to get accel FS: %d", ret);
 		return ret;
 	}
-	ret = shared_data_get_imu_accel_lpf(&accel_lpf);
+	ret = device_settings_get_imu_accel_lpf(&accel_lpf);
 	if (ret != 0) {
 		LOG_ERR("Failed to get accel LPF: %d", ret);
 		return ret;
 	}
-	ret = shared_data_get_imu_gyro_pwr_mode(&gyro_pwr_mode);
+	ret = device_settings_get_imu_gyro_pwr_mode(&gyro_pwr_mode);
 	if (ret != 0) {
 		LOG_ERR("Failed to get gyro power mode: %d", ret);
 		return ret;
 	}
-	ret = shared_data_get_imu_gyro_odr(&gyro_odr);
+	ret = device_settings_get_imu_gyro_odr(&gyro_odr);
 	if (ret != 0) {
 		LOG_ERR("Failed to get gyro ODR: %d", ret);
 		return ret;
 	}
-	ret = shared_data_get_imu_gyro_fs(&gyro_fs);
+	ret = device_settings_get_imu_gyro_fs(&gyro_fs);
 	if (ret != 0) {
 		LOG_ERR("Failed to get gyro FS: %d", ret);
 		return ret;
 	}
-	ret = shared_data_get_imu_gyro_lpf(&gyro_lpf);
+	ret = device_settings_get_imu_gyro_lpf(&gyro_lpf);
 	if (ret != 0) {
 		LOG_ERR("Failed to get gyro LPF: %d", ret);
 		return ret;
@@ -169,7 +169,7 @@ static int imu_configure(void) {
 
 	/* 3. PWR_MGMT0: accel_mode (bits 0-1), gyro_mode (bits 2-3)
 	 * Working reference uses 0x0A = 0b00001010 = accel mode 2 (LP), gyro mode 2 (LP)
-	 * But we use settings from shared_data for flexibility
+	 * But we use settings from device_settings for flexibility
 	 */
 	uint8_t pwr_mgmt0_val = (accel_pwr_mode & 0x03) | ((gyro_pwr_mode & 0x03) << 2);
 	ret = imu_write_reg(PWR_MGMT0, pwr_mgmt0_val);
@@ -292,7 +292,7 @@ static uint32_t odr_to_interval_ms(uint8_t odr) {
 }
 
 /**
- * @brief Reconfigure IMU with current settings from shared_data
+ * @brief Reconfigure IMU with current settings from device_settings
  */
 int imu_thread_reconfigure(void) {
 	return imu_configure();

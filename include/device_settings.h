@@ -7,7 +7,7 @@
 #include "servo_controller.h"
 
 /**
- * @file shared_data.h
+ * @file device_settings.h
  * @brief Shared data storage module for robot state
  * 
  * This module provides thread-safe access to shared robot data including
@@ -29,18 +29,18 @@
  * 
  * @return 0 on success, negative error code on failure
  */
-int shared_data_init(void);
+int device_settings_init(void);
 
 /**
  * @brief Initialize default values for shared data
  * 
  * Sets default values for all shared data fields and saves them to flash.
- * This is called automatically by shared_data_init() if loading from flash fails,
+ * This is called automatically by device_settings_init() if loading from flash fails,
  * but can also be called manually to reset to defaults.
  * 
  * @return 0 on success, negative error code on failure
  */
-int shared_data_init_defaults(void);
+int device_settings_init_defaults(void);
 
 /* Servo configuration accessors */
 
@@ -52,7 +52,7 @@ int shared_data_init_defaults(void);
  * @param center_pulse_us Output pointer to store center pulse width
  * @return 0 on success, negative error code on failure
  */
-int shared_data_get_servo_center_pulse(uint32_t *center_pulse_us);
+int device_settings_get_servo_center_pulse(uint32_t *center_pulse_us);
 
 /**
  * @brief Set servo center pulse width
@@ -62,7 +62,7 @@ int shared_data_get_servo_center_pulse(uint32_t *center_pulse_us);
  * @param center_pulse_us Center pulse width in microseconds
  * @return 0 on success, negative error code on failure
  */
-int shared_data_set_servo_center_pulse(uint32_t center_pulse_us);
+int device_settings_set_servo_center_pulse(uint32_t center_pulse_us);
 
 /**
  * @brief Get servo range
@@ -72,7 +72,7 @@ int shared_data_set_servo_center_pulse(uint32_t center_pulse_us);
  * @param range_deg Output pointer to store range in degrees
  * @return 0 on success, negative error code on failure
  */
-int shared_data_get_servo_range(float *range_deg);
+int device_settings_get_servo_range(float *range_deg);
 
 /**
  * @brief Set servo range
@@ -84,7 +84,7 @@ int shared_data_get_servo_range(float *range_deg);
  * @param range_deg Servo range in degrees (0-360)
  * @return 0 on success, negative error code on failure
  */
-int shared_data_set_servo_range(float range_deg);
+int device_settings_set_servo_range(float range_deg);
 
 /**
  * @brief Get servo maximum angle (calculated from range)
@@ -95,7 +95,7 @@ int shared_data_set_servo_range(float range_deg);
  * @param max_angle_rad Output pointer to store maximum angle
  * @return 0 on success, negative error code on failure
  */
-int shared_data_get_servo_max_angle(float *max_angle_rad);
+int device_settings_get_servo_max_angle(float *max_angle_rad);
 
 /**
  * @brief Get servo minimum angle (calculated from range)
@@ -106,7 +106,7 @@ int shared_data_get_servo_max_angle(float *max_angle_rad);
  * @param min_angle_rad Output pointer to store minimum angle
  * @return 0 on success, negative error code on failure
  */
-int shared_data_get_servo_min_angle(float *min_angle_rad);
+int device_settings_get_servo_min_angle(float *min_angle_rad);
 
 /**
  * @brief Get servo pulse range per radian
@@ -116,7 +116,7 @@ int shared_data_get_servo_min_angle(float *min_angle_rad);
  * @param pulse_range_per_rad Output pointer to store pulse range per radian
  * @return 0 on success, negative error code on failure
  */
-int shared_data_get_servo_pulse_range_per_rad(float *pulse_range_per_rad);
+int device_settings_get_servo_pulse_range_per_rad(float *pulse_range_per_rad);
 
 /**
  * @brief Set servo pulse range per radian
@@ -126,7 +126,7 @@ int shared_data_get_servo_pulse_range_per_rad(float *pulse_range_per_rad);
  * @param pulse_range_per_rad Pulse range per radian (us/rad)
  * @return 0 on success, negative error code on failure
  */
-int shared_data_set_servo_pulse_range_per_rad(float pulse_range_per_rad);
+int device_settings_set_servo_pulse_range_per_rad(float pulse_range_per_rad);
 
 /**
  * @brief Get calculated servo minimum pulse width
@@ -137,7 +137,7 @@ int shared_data_set_servo_pulse_range_per_rad(float pulse_range_per_rad);
  * @param min_pulse_us Output pointer to store minimum pulse width
  * @return 0 on success, negative error code on failure
  */
-int shared_data_get_servo_min_pulse(uint32_t *min_pulse_us);
+int device_settings_get_servo_min_pulse(uint32_t *min_pulse_us);
 
 /**
  * @brief Get calculated servo maximum pulse width
@@ -148,7 +148,7 @@ int shared_data_get_servo_min_pulse(uint32_t *min_pulse_us);
  * @param max_pulse_us Output pointer to store maximum pulse width
  * @return 0 on success, negative error code on failure
  */
-int shared_data_get_servo_max_pulse(uint32_t *max_pulse_us);
+int device_settings_get_servo_max_pulse(uint32_t *max_pulse_us);
 
 /* ADC calibration accessors */
 
@@ -162,7 +162,7 @@ int shared_data_get_servo_max_pulse(uint32_t *max_pulse_us);
  * @param adc_scale Output pointer to store ADC units per radian
  * @return 0 on success, negative error code on failure
  */
-int shared_data_get_adc_calibration(uint8_t channel, int16_t *adc_zero, float *adc_scale);
+int device_settings_get_adc_calibration(uint8_t channel, int16_t *adc_zero, float *adc_scale);
 
 /**
  * @brief Set ADC calibration data for a channel
@@ -174,7 +174,7 @@ int shared_data_get_adc_calibration(uint8_t channel, int16_t *adc_zero, float *a
  * @param adc_scale ADC units per radian (can be negative)
  * @return 0 on success, negative error code on failure
  */
-int shared_data_set_adc_calibration(uint8_t channel, int16_t adc_zero, float adc_scale);
+int device_settings_set_adc_calibration(uint8_t channel, int16_t adc_zero, float adc_scale);
 
 /**
  * @brief Get all ADC calibration data
@@ -185,7 +185,7 @@ int shared_data_set_adc_calibration(uint8_t channel, int16_t adc_zero, float adc
  * @param adc_scale Output array to store ADC scale values (must be NUM_SERVO_CHANNELS in size)
  * @return 0 on success, negative error code on failure
  */
-int shared_data_get_all_adc_calibration(int16_t adc_zero[NUM_SERVO_CHANNELS], float adc_scale[NUM_SERVO_CHANNELS]);
+int device_settings_get_all_adc_calibration(int16_t adc_zero[NUM_SERVO_CHANNELS], float adc_scale[NUM_SERVO_CHANNELS]);
 
 /**
  * @brief Set all ADC calibration data
@@ -196,7 +196,7 @@ int shared_data_get_all_adc_calibration(int16_t adc_zero[NUM_SERVO_CHANNELS], fl
  * @param adc_scale Input array of ADC scale values (must be NUM_SERVO_CHANNELS in size)
  * @return 0 on success, negative error code on failure
  */
-int shared_data_set_all_adc_calibration(const int16_t adc_zero[NUM_SERVO_CHANNELS], const float adc_scale[NUM_SERVO_CHANNELS]);
+int device_settings_set_all_adc_calibration(const int16_t adc_zero[NUM_SERVO_CHANNELS], const float adc_scale[NUM_SERVO_CHANNELS]);
 
 /* IMU configuration accessors */
 
@@ -206,7 +206,7 @@ int shared_data_set_all_adc_calibration(const int16_t adc_zero[NUM_SERVO_CHANNEL
  * @param pwr_mode Output pointer to store power mode (0=OFF, 2=LP, 3=LN)
  * @return 0 on success, negative error code on failure
  */
-int shared_data_get_imu_accel_pwr_mode(uint8_t *pwr_mode);
+int device_settings_get_imu_accel_pwr_mode(uint8_t *pwr_mode);
 
 /**
  * @brief Set IMU accelerometer power mode
@@ -214,7 +214,7 @@ int shared_data_get_imu_accel_pwr_mode(uint8_t *pwr_mode);
  * @param pwr_mode Power mode (0=OFF, 2=LP, 3=LN)
  * @return 0 on success, negative error code on failure
  */
-int shared_data_set_imu_accel_pwr_mode(uint8_t pwr_mode);
+int device_settings_set_imu_accel_pwr_mode(uint8_t pwr_mode);
 
 /**
  * @brief Get IMU accelerometer ODR
@@ -222,7 +222,7 @@ int shared_data_set_imu_accel_pwr_mode(uint8_t pwr_mode);
  * @param odr Output pointer to store ODR value (0x3-0xF)
  * @return 0 on success, negative error code on failure
  */
-int shared_data_get_imu_accel_odr(uint8_t *odr);
+int device_settings_get_imu_accel_odr(uint8_t *odr);
 
 /**
  * @brief Set IMU accelerometer ODR
@@ -230,7 +230,7 @@ int shared_data_get_imu_accel_odr(uint8_t *odr);
  * @param odr ODR value (0x3-0xF)
  * @return 0 on success, negative error code on failure
  */
-int shared_data_set_imu_accel_odr(uint8_t odr);
+int device_settings_set_imu_accel_odr(uint8_t odr);
 
 /**
  * @brief Get IMU accelerometer full scale
@@ -238,7 +238,7 @@ int shared_data_set_imu_accel_odr(uint8_t odr);
  * @param fs Output pointer to store full scale (0x0-0x4)
  * @return 0 on success, negative error code on failure
  */
-int shared_data_get_imu_accel_fs(uint8_t *fs);
+int device_settings_get_imu_accel_fs(uint8_t *fs);
 
 /**
  * @brief Set IMU accelerometer full scale
@@ -246,7 +246,7 @@ int shared_data_get_imu_accel_fs(uint8_t *fs);
  * @param fs Full scale (0x0-0x4)
  * @return 0 on success, negative error code on failure
  */
-int shared_data_set_imu_accel_fs(uint8_t fs);
+int device_settings_set_imu_accel_fs(uint8_t fs);
 
 /**
  * @brief Get IMU gyroscope power mode
@@ -254,7 +254,7 @@ int shared_data_set_imu_accel_fs(uint8_t fs);
  * @param pwr_mode Output pointer to store power mode (0=OFF, 1=STANDBY, 2=LP, 3=LN)
  * @return 0 on success, negative error code on failure
  */
-int shared_data_get_imu_gyro_pwr_mode(uint8_t *pwr_mode);
+int device_settings_get_imu_gyro_pwr_mode(uint8_t *pwr_mode);
 
 /**
  * @brief Set IMU gyroscope power mode
@@ -262,7 +262,7 @@ int shared_data_get_imu_gyro_pwr_mode(uint8_t *pwr_mode);
  * @param pwr_mode Power mode (0=OFF, 1=STANDBY, 2=LP, 3=LN)
  * @return 0 on success, negative error code on failure
  */
-int shared_data_set_imu_gyro_pwr_mode(uint8_t pwr_mode);
+int device_settings_set_imu_gyro_pwr_mode(uint8_t pwr_mode);
 
 /**
  * @brief Get IMU gyroscope ODR
@@ -270,7 +270,7 @@ int shared_data_set_imu_gyro_pwr_mode(uint8_t pwr_mode);
  * @param odr Output pointer to store ODR value (0x3-0xF)
  * @return 0 on success, negative error code on failure
  */
-int shared_data_get_imu_gyro_odr(uint8_t *odr);
+int device_settings_get_imu_gyro_odr(uint8_t *odr);
 
 /**
  * @brief Set IMU gyroscope ODR
@@ -278,7 +278,7 @@ int shared_data_get_imu_gyro_odr(uint8_t *odr);
  * @param odr ODR value (0x3-0xF)
  * @return 0 on success, negative error code on failure
  */
-int shared_data_set_imu_gyro_odr(uint8_t odr);
+int device_settings_set_imu_gyro_odr(uint8_t odr);
 
 /**
  * @brief Get IMU gyroscope full scale
@@ -286,7 +286,7 @@ int shared_data_set_imu_gyro_odr(uint8_t odr);
  * @param fs Output pointer to store full scale (0-8)
  * @return 0 on success, negative error code on failure
  */
-int shared_data_get_imu_gyro_fs(uint8_t *fs);
+int device_settings_get_imu_gyro_fs(uint8_t *fs);
 
 /**
  * @brief Set IMU gyroscope full scale
@@ -294,7 +294,7 @@ int shared_data_get_imu_gyro_fs(uint8_t *fs);
  * @param fs Full scale (0-8)
  * @return 0 on success, negative error code on failure
  */
-int shared_data_set_imu_gyro_fs(uint8_t fs);
+int device_settings_set_imu_gyro_fs(uint8_t fs);
 
 /**
  * @brief Get IMU accelerometer low-pass filter
@@ -302,7 +302,7 @@ int shared_data_set_imu_gyro_fs(uint8_t fs);
  * @param lpf Output pointer to store LPF value (0-7)
  * @return 0 on success, negative error code on failure
  */
-int shared_data_get_imu_accel_lpf(uint8_t *lpf);
+int device_settings_get_imu_accel_lpf(uint8_t *lpf);
 
 /**
  * @brief Set IMU accelerometer low-pass filter
@@ -310,7 +310,7 @@ int shared_data_get_imu_accel_lpf(uint8_t *lpf);
  * @param lpf LPF value (0-7, higher = more filtering)
  * @return 0 on success, negative error code on failure
  */
-int shared_data_set_imu_accel_lpf(uint8_t lpf);
+int device_settings_set_imu_accel_lpf(uint8_t lpf);
 
 /**
  * @brief Get IMU gyroscope low-pass filter
@@ -318,7 +318,7 @@ int shared_data_set_imu_accel_lpf(uint8_t lpf);
  * @param lpf Output pointer to store LPF value (0-7)
  * @return 0 on success, negative error code on failure
  */
-int shared_data_get_imu_gyro_lpf(uint8_t *lpf);
+int device_settings_get_imu_gyro_lpf(uint8_t *lpf);
 
 /**
  * @brief Set IMU gyroscope low-pass filter
@@ -326,7 +326,7 @@ int shared_data_get_imu_gyro_lpf(uint8_t *lpf);
  * @param lpf LPF value (0-7, higher = more filtering)
  * @return 0 on success, negative error code on failure
  */
-int shared_data_set_imu_gyro_lpf(uint8_t lpf);
+int device_settings_set_imu_gyro_lpf(uint8_t lpf);
 
 /* Storage functions */
 
@@ -338,7 +338,7 @@ int shared_data_set_imu_gyro_lpf(uint8_t lpf);
  * 
  * @return 0 on success, negative error code on failure
  */
-int shared_data_save(void);
+int device_settings_save(void);
 
 /**
  * @brief Load shared data from flash storage
@@ -348,7 +348,7 @@ int shared_data_save(void);
  * 
  * @return 0 on success, negative error code on failure
  */
-int shared_data_load(void);
+int device_settings_load(void);
 
 #endif /* SHARED_DATA_H */
 

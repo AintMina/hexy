@@ -1,6 +1,6 @@
 #include "servo_controller.h"
 #include "zbus_message.h"
-#include "shared_data.h"
+#include "device_settings.h"
 #include "robot_data.h"
 
 #include <zephyr/kernel.h>
@@ -37,7 +37,7 @@ static struct k_sem servo_update_sem;
 
 /* Servo angles are now stored in robot_data */
 
-/* Cached servo configuration values (fetched from shared_data on init) */
+/* Cached servo configuration values (fetched from device_settings on init) */
 static uint32_t cached_servo_center_pulse_us = 1500;
 static uint32_t cached_servo_min_pulse_us = 500;
 static uint32_t cached_servo_max_pulse_us = 2500;
@@ -68,9 +68,9 @@ static const struct pwm_dt_spec servo_pwm_specs[NUM_SERVO_CHANNELS] = {
 };
 
 /**
- * @brief Fetch and cache servo configuration values from shared_data
+ * @brief Fetch and cache servo configuration values from device_settings
  * 
- * This function reads the servo configuration from shared_data and caches
+ * This function reads the servo configuration from device_settings and caches
  * the values locally for efficient access during servo operations.
  * 
  * @return 0 on success, negative error code on failure
@@ -80,32 +80,32 @@ static int servo_controller_fetch_config(void) {
 	uint32_t center_pulse, min_pulse, max_pulse;
 	float max_angle, min_angle;
 
-	/* Fetch all servo configuration values from shared_data */
-	ret = shared_data_get_servo_center_pulse(&center_pulse);
+	/* Fetch all servo configuration values from device_settings */
+	ret = device_settings_get_servo_center_pulse(&center_pulse);
 	if (ret != 0) {
 		LOG_ERR("Failed to get servo center pulse: %d", ret);
 		return ret;
 	}
 
-	ret = shared_data_get_servo_max_angle(&max_angle);
+	ret = device_settings_get_servo_max_angle(&max_angle);
 	if (ret != 0) {
 		LOG_ERR("Failed to get servo max angle: %d", ret);
 		return ret;
 	}
 
-	ret = shared_data_get_servo_min_angle(&min_angle);
+	ret = device_settings_get_servo_min_angle(&min_angle);
 	if (ret != 0) {
 		LOG_ERR("Failed to get servo min angle: %d", ret);
 		return ret;
 	}
 
-	ret = shared_data_get_servo_min_pulse(&min_pulse);
+	ret = device_settings_get_servo_min_pulse(&min_pulse);
 	if (ret != 0) {
 		LOG_ERR("Failed to get servo min pulse: %d", ret);
 		return ret;
 	}
 
-	ret = shared_data_get_servo_max_pulse(&max_pulse);
+	ret = device_settings_get_servo_max_pulse(&max_pulse);
 	if (ret != 0) {
 		LOG_ERR("Failed to get servo max pulse: %d", ret);
 		return ret;
@@ -284,7 +284,7 @@ int servo_controller_init(void) {
 
 	/* Shared data module is automatically initialized early via SYS_INIT */
 
-	/* Fetch and cache servo configuration values from shared_data */
+	/* Fetch and cache servo configuration values from device_settings */
 	ret = servo_controller_fetch_config();
 	if (ret != 0) {
 		LOG_ERR("Failed to fetch servo configuration: %d", ret);

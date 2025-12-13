@@ -1,4 +1,4 @@
-#include "shared_data.h"
+#include "device_settings.h"
 
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
@@ -9,10 +9,10 @@
 #include <errno.h>
 #include <string.h>
 
-LOG_MODULE_REGISTER(shared_data, LOG_LEVEL_INF);
+LOG_MODULE_REGISTER(device_settings, LOG_LEVEL_INF);
 
 /* Shared data structure - only persistent configuration data (stored in NVM) */
-struct shared_data_t {
+struct device_settings_t {
 	/* Servo configuration */
 	uint32_t servo_center_pulse_us;  /* Center pulse width in microseconds (0 degrees) */
 	float servo_range_deg;            /* Servo range in degrees (e.g., 180, 270, 360) */
@@ -32,7 +32,7 @@ struct shared_data_t {
 };
 
 /* Static instance */
-static struct shared_data_t shared_data;
+static struct device_settings_t device_settings;
 
 /* Separate mutexes for each data type */
 static struct k_mutex servo_config_mutex;
@@ -56,7 +56,7 @@ struct storage_header {
 /* Get settings partition ID from device tree - use node label "settings_partition" */
 #define SETTINGS_PARTITION_ID FIXED_PARTITION_ID(settings_partition)
 
-int shared_data_init_defaults(void) {
+int device_settings_init_defaults(void) {
 	int ret;
 
 	if (!initialized) {
@@ -66,11 +66,11 @@ int shared_data_init_defaults(void) {
 
 	/* Initialize servo configuration defaults */
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
-	shared_data.servo_center_pulse_us = 1500;  /* Center pulse width in microseconds (0 degrees) */
-	shared_data.servo_range_deg = 270.0f;      /* Servo range in degrees (270 = ±135 degrees) */
+	device_settings.servo_center_pulse_us = 1500;  /* Center pulse width in microseconds (0 degrees) */
+	device_settings.servo_range_deg = 270.0f;      /* Servo range in degrees (270 = ±135 degrees) */
 	/* Calculate pulse range per radian: (2500 - 500) / (270 * PI/180) = 2000 / 4.712 ≈ 424.6 */
-	float servo_range_rad = shared_data.servo_range_deg * 3.14159f / 180.0f;
-	shared_data.servo_pulse_range_per_rad = 2000.0f / servo_range_rad;
+	float servo_range_rad = device_settings.servo_range_deg * 3.14159f / 180.0f;
+	device_settings.servo_pulse_range_per_rad = 2000.0f / servo_range_rad;
 	k_mutex_unlock(&servo_config_mutex);
 
 	/* Initialize ADC calibration defaults */
@@ -79,8 +79,8 @@ int shared_data_init_defaults(void) {
 	/* Default scale: assume ±2048 ADC units for ±2.356 radians (270 degree range) */
 	/* This gives: scale = 2048 / 2.356 ≈ 868.8 ADC units per radian */
 	for (uint8_t i = 0; i < NUM_SERVO_CHANNELS; i++) {
-		shared_data.adc_zero[i] = 2048;  /* ADC value at zero angle */
-		shared_data.adc_scale[i] = 2048.0f / 2.356f;  /* ADC units per radian */
+		device_settings.adc_zero[i] = 2048;  /* ADC value at zero angle */
+		device_settings.adc_scale[i] = 2048.0f / 2.356f;  /* ADC units per radian */
 	}
 	k_mutex_unlock(&adc_calibration_mutex);
 
@@ -91,20 +91,20 @@ int shared_data_init_defaults(void) {
 	 * LPF: 4 = moderate filtering for noise reduction without excessive delay
 	 */
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
-	shared_data.imu_accel_pwr_mode = 3;  /* LN mode (Low Noise) for better accuracy */
-	shared_data.imu_accel_odr = 0x9;      /* 0x9 = 100 Hz */
-	shared_data.imu_accel_fs = 0x0;        /* FS 0x0 = 16G */
-	shared_data.imu_accel_lpf = 4;        /* LPF 4 = moderate filtering */
-	shared_data.imu_gyro_pwr_mode = 3;    /* LN mode (Low Noise) for better accuracy */
-	shared_data.imu_gyro_odr = 0x9;       /* 0x9 = 100 Hz */
-	shared_data.imu_gyro_fs = 0x0;        /* FS 0x0 = 2000dps */
-	shared_data.imu_gyro_lpf = 4;         /* LPF 4 = moderate filtering */
+	device_settings.imu_accel_pwr_mode = 3;  /* LN mode (Low Noise) for better accuracy */
+	device_settings.imu_accel_odr = 0x9;      /* 0x9 = 100 Hz */
+	device_settings.imu_accel_fs = 0x0;        /* FS 0x0 = 16G */
+	device_settings.imu_accel_lpf = 4;        /* LPF 4 = moderate filtering */
+	device_settings.imu_gyro_pwr_mode = 3;    /* LN mode (Low Noise) for better accuracy */
+	device_settings.imu_gyro_odr = 0x9;       /* 0x9 = 100 Hz */
+	device_settings.imu_gyro_fs = 0x0;        /* FS 0x0 = 2000dps */
+	device_settings.imu_gyro_lpf = 4;         /* LPF 4 = moderate filtering */
 	k_mutex_unlock(&servo_config_mutex);
 
 	LOG_INF("Shared data defaults initialized");
 
 	/* Save defaults to flash */
-	ret = shared_data_save();
+	ret = device_settings_save();
 	if (ret != 0) {
 		LOG_WRN("Failed to save defaults to flash: %d", ret);
 		/* Continue anyway - defaults are set in memory */
@@ -115,7 +115,7 @@ int shared_data_init_defaults(void) {
 	return 0;
 }
 
-int shared_data_init(void) {
+int device_settings_init(void) {
 	int ret;
 	
 	if (initialized) {
@@ -128,19 +128,19 @@ int shared_data_init(void) {
 	k_mutex_init(&storage_mutex);
 
 	/* Initialize all data to zero (fallback if loading fails) */
-	memset(&shared_data, 0, sizeof(shared_data));
+	memset(&device_settings, 0, sizeof(device_settings));
 
 	/* Mark as initialized before loading (load function checks this) */
 	initialized = true;
 
 	/* Try to load data from flash */
-	ret = shared_data_load();
+	ret = device_settings_load();
 	if (ret == 0) {
 		LOG_INF("Shared data module initialized and loaded from flash");
 	} else {
 		/* No valid data in flash, initialize defaults */
 		LOG_INF("Shared data module initialized (no saved data found, using defaults)");
-		ret = shared_data_init_defaults();
+		ret = device_settings_init_defaults();
 		if (ret != 0) {
 			LOG_ERR("Failed to initialize defaults: %d", ret);
 			return ret;
@@ -152,7 +152,7 @@ int shared_data_init(void) {
 
 /* Servo configuration accessors */
 
-int shared_data_get_servo_center_pulse(uint32_t *center_pulse_us) {
+int device_settings_get_servo_center_pulse(uint32_t *center_pulse_us) {
 	if (!initialized) {
 		LOG_ERR("Shared data module not initialized");
 		return -EINVAL;
@@ -162,26 +162,26 @@ int shared_data_get_servo_center_pulse(uint32_t *center_pulse_us) {
 	}
 
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
-	*center_pulse_us = shared_data.servo_center_pulse_us;
+	*center_pulse_us = device_settings.servo_center_pulse_us;
 	k_mutex_unlock(&servo_config_mutex);
 
 	return 0;
 }
 
-int shared_data_set_servo_center_pulse(uint32_t center_pulse_us) {
+int device_settings_set_servo_center_pulse(uint32_t center_pulse_us) {
 	if (!initialized) {
 		LOG_ERR("Shared data module not initialized");
 		return -EINVAL;
 	}
 
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
-	shared_data.servo_center_pulse_us = center_pulse_us;
+	device_settings.servo_center_pulse_us = center_pulse_us;
 	k_mutex_unlock(&servo_config_mutex);
 
 	return 0;
 }
 
-int shared_data_get_servo_range(float *range_deg) {
+int device_settings_get_servo_range(float *range_deg) {
 	if (!initialized) {
 		LOG_ERR("Shared data module not initialized");
 		return -EINVAL;
@@ -191,13 +191,13 @@ int shared_data_get_servo_range(float *range_deg) {
 	}
 
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
-	*range_deg = shared_data.servo_range_deg;
+	*range_deg = device_settings.servo_range_deg;
 	k_mutex_unlock(&servo_config_mutex);
 
 	return 0;
 }
 
-int shared_data_set_servo_range(float range_deg) {
+int device_settings_set_servo_range(float range_deg) {
 	if (!initialized) {
 		LOG_ERR("Shared data module not initialized");
 		return -EINVAL;
@@ -209,17 +209,17 @@ int shared_data_set_servo_range(float range_deg) {
 	}
 
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
-	shared_data.servo_range_deg = range_deg;
+	device_settings.servo_range_deg = range_deg;
 	/* Recalculate pulse range per radian */
-	float servo_range_rad = shared_data.servo_range_deg * 3.14159f / 180.0f;
+	float servo_range_rad = device_settings.servo_range_deg * 3.14159f / 180.0f;
 	/* Use default pulse range of 2000us for full range */
-	shared_data.servo_pulse_range_per_rad = 2000.0f / servo_range_rad;
+	device_settings.servo_pulse_range_per_rad = 2000.0f / servo_range_rad;
 	k_mutex_unlock(&servo_config_mutex);
 
 	return 0;
 }
 
-int shared_data_get_servo_max_angle(float *max_angle_rad) {
+int device_settings_get_servo_max_angle(float *max_angle_rad) {
 	float range_deg;
 	int ret;
 
@@ -231,7 +231,7 @@ int shared_data_get_servo_max_angle(float *max_angle_rad) {
 		return -EINVAL;
 	}
 
-	ret = shared_data_get_servo_range(&range_deg);
+	ret = device_settings_get_servo_range(&range_deg);
 	if (ret != 0) {
 		return ret;
 	}
@@ -242,7 +242,7 @@ int shared_data_get_servo_max_angle(float *max_angle_rad) {
 	return 0;
 }
 
-int shared_data_get_servo_min_angle(float *min_angle_rad) {
+int device_settings_get_servo_min_angle(float *min_angle_rad) {
 	float range_deg;
 	int ret;
 
@@ -254,7 +254,7 @@ int shared_data_get_servo_min_angle(float *min_angle_rad) {
 		return -EINVAL;
 	}
 
-	ret = shared_data_get_servo_range(&range_deg);
+	ret = device_settings_get_servo_range(&range_deg);
 	if (ret != 0) {
 		return ret;
 	}
@@ -265,7 +265,7 @@ int shared_data_get_servo_min_angle(float *min_angle_rad) {
 	return 0;
 }
 
-int shared_data_get_servo_pulse_range_per_rad(float *pulse_range_per_rad) {
+int device_settings_get_servo_pulse_range_per_rad(float *pulse_range_per_rad) {
 	if (!initialized) {
 		LOG_ERR("Shared data module not initialized");
 		return -EINVAL;
@@ -275,26 +275,26 @@ int shared_data_get_servo_pulse_range_per_rad(float *pulse_range_per_rad) {
 	}
 
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
-	*pulse_range_per_rad = shared_data.servo_pulse_range_per_rad;
+	*pulse_range_per_rad = device_settings.servo_pulse_range_per_rad;
 	k_mutex_unlock(&servo_config_mutex);
 
 	return 0;
 }
 
-int shared_data_set_servo_pulse_range_per_rad(float pulse_range_per_rad) {
+int device_settings_set_servo_pulse_range_per_rad(float pulse_range_per_rad) {
 	if (!initialized) {
 		LOG_ERR("Shared data module not initialized");
 		return -EINVAL;
 	}
 
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
-	shared_data.servo_pulse_range_per_rad = pulse_range_per_rad;
+	device_settings.servo_pulse_range_per_rad = pulse_range_per_rad;
 	k_mutex_unlock(&servo_config_mutex);
 
 	return 0;
 }
 
-int shared_data_get_servo_min_pulse(uint32_t *min_pulse_us) {
+int device_settings_get_servo_min_pulse(uint32_t *min_pulse_us) {
 	float range_deg, pulse_range_per_rad;
 	uint32_t center_pulse;
 	int ret;
@@ -308,15 +308,15 @@ int shared_data_get_servo_min_pulse(uint32_t *min_pulse_us) {
 	}
 
 	/* Get all needed values */
-	ret = shared_data_get_servo_center_pulse(&center_pulse);
+	ret = device_settings_get_servo_center_pulse(&center_pulse);
 	if (ret != 0) {
 		return ret;
 	}
-	ret = shared_data_get_servo_range(&range_deg);
+	ret = device_settings_get_servo_range(&range_deg);
 	if (ret != 0) {
 		return ret;
 	}
-	ret = shared_data_get_servo_pulse_range_per_rad(&pulse_range_per_rad);
+	ret = device_settings_get_servo_pulse_range_per_rad(&pulse_range_per_rad);
 	if (ret != 0) {
 		return ret;
 	}
@@ -329,7 +329,7 @@ int shared_data_get_servo_min_pulse(uint32_t *min_pulse_us) {
 	return 0;
 }
 
-int shared_data_get_servo_max_pulse(uint32_t *max_pulse_us) {
+int device_settings_get_servo_max_pulse(uint32_t *max_pulse_us) {
 	float range_deg, pulse_range_per_rad;
 	uint32_t center_pulse;
 	int ret;
@@ -343,15 +343,15 @@ int shared_data_get_servo_max_pulse(uint32_t *max_pulse_us) {
 	}
 
 	/* Get all needed values */
-	ret = shared_data_get_servo_center_pulse(&center_pulse);
+	ret = device_settings_get_servo_center_pulse(&center_pulse);
 	if (ret != 0) {
 		return ret;
 	}
-	ret = shared_data_get_servo_range(&range_deg);
+	ret = device_settings_get_servo_range(&range_deg);
 	if (ret != 0) {
 		return ret;
 	}
-	ret = shared_data_get_servo_pulse_range_per_rad(&pulse_range_per_rad);
+	ret = device_settings_get_servo_pulse_range_per_rad(&pulse_range_per_rad);
 	if (ret != 0) {
 		return ret;
 	}
@@ -366,7 +366,7 @@ int shared_data_get_servo_max_pulse(uint32_t *max_pulse_us) {
 
 /* ADC calibration accessors */
 
-int shared_data_get_adc_calibration(uint8_t channel, int16_t *adc_zero, float *adc_scale) {
+int device_settings_get_adc_calibration(uint8_t channel, int16_t *adc_zero, float *adc_scale) {
 	if (!initialized) {
 		LOG_ERR("Shared data module not initialized");
 		return -EINVAL;
@@ -380,14 +380,14 @@ int shared_data_get_adc_calibration(uint8_t channel, int16_t *adc_zero, float *a
 	}
 
 	k_mutex_lock(&adc_calibration_mutex, K_FOREVER);
-	*adc_zero = shared_data.adc_zero[channel];
-	*adc_scale = shared_data.adc_scale[channel];
+	*adc_zero = device_settings.adc_zero[channel];
+	*adc_scale = device_settings.adc_scale[channel];
 	k_mutex_unlock(&adc_calibration_mutex);
 
 	return 0;
 }
 
-int shared_data_set_adc_calibration(uint8_t channel, int16_t adc_zero, float adc_scale) {
+int device_settings_set_adc_calibration(uint8_t channel, int16_t adc_zero, float adc_scale) {
 	if (!initialized) {
 		LOG_ERR("Shared data module not initialized");
 		return -EINVAL;
@@ -398,14 +398,14 @@ int shared_data_set_adc_calibration(uint8_t channel, int16_t adc_zero, float adc
 	}
 
 	k_mutex_lock(&adc_calibration_mutex, K_FOREVER);
-	shared_data.adc_zero[channel] = adc_zero;
-	shared_data.adc_scale[channel] = adc_scale;
+	device_settings.adc_zero[channel] = adc_zero;
+	device_settings.adc_scale[channel] = adc_scale;
 	k_mutex_unlock(&adc_calibration_mutex);
 
 	return 0;
 }
 
-int shared_data_get_all_adc_calibration(int16_t adc_zero[NUM_SERVO_CHANNELS], float adc_scale[NUM_SERVO_CHANNELS]) {
+int device_settings_get_all_adc_calibration(int16_t adc_zero[NUM_SERVO_CHANNELS], float adc_scale[NUM_SERVO_CHANNELS]) {
 	if (!initialized) {
 		LOG_ERR("Shared data module not initialized");
 		return -EINVAL;
@@ -415,14 +415,14 @@ int shared_data_get_all_adc_calibration(int16_t adc_zero[NUM_SERVO_CHANNELS], fl
 	}
 
 	k_mutex_lock(&adc_calibration_mutex, K_FOREVER);
-	memcpy(adc_zero, shared_data.adc_zero, sizeof(shared_data.adc_zero));
-	memcpy(adc_scale, shared_data.adc_scale, sizeof(shared_data.adc_scale));
+	memcpy(adc_zero, device_settings.adc_zero, sizeof(device_settings.adc_zero));
+	memcpy(adc_scale, device_settings.adc_scale, sizeof(device_settings.adc_scale));
 	k_mutex_unlock(&adc_calibration_mutex);
 
 	return 0;
 }
 
-int shared_data_set_all_adc_calibration(const int16_t adc_zero[NUM_SERVO_CHANNELS], const float adc_scale[NUM_SERVO_CHANNELS]) {
+int device_settings_set_all_adc_calibration(const int16_t adc_zero[NUM_SERVO_CHANNELS], const float adc_scale[NUM_SERVO_CHANNELS]) {
 	if (!initialized) {
 		LOG_ERR("Shared data module not initialized");
 		return -EINVAL;
@@ -432,8 +432,8 @@ int shared_data_set_all_adc_calibration(const int16_t adc_zero[NUM_SERVO_CHANNEL
 	}
 
 	k_mutex_lock(&adc_calibration_mutex, K_FOREVER);
-	memcpy(shared_data.adc_zero, adc_zero, sizeof(shared_data.adc_zero));
-	memcpy(shared_data.adc_scale, adc_scale, sizeof(shared_data.adc_scale));
+	memcpy(device_settings.adc_zero, adc_zero, sizeof(device_settings.adc_zero));
+	memcpy(device_settings.adc_scale, adc_scale, sizeof(device_settings.adc_scale));
 	k_mutex_unlock(&adc_calibration_mutex);
 
 	return 0;
@@ -441,166 +441,166 @@ int shared_data_set_all_adc_calibration(const int16_t adc_zero[NUM_SERVO_CHANNEL
 
 /* IMU configuration accessors */
 
-int shared_data_get_imu_accel_pwr_mode(uint8_t *pwr_mode) {
+int device_settings_get_imu_accel_pwr_mode(uint8_t *pwr_mode) {
 	if (!initialized || pwr_mode == NULL) {
 		return -EINVAL;
 	}
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
-	*pwr_mode = shared_data.imu_accel_pwr_mode;
+	*pwr_mode = device_settings.imu_accel_pwr_mode;
 	k_mutex_unlock(&servo_config_mutex);
 	return 0;
 }
 
-int shared_data_set_imu_accel_pwr_mode(uint8_t pwr_mode) {
+int device_settings_set_imu_accel_pwr_mode(uint8_t pwr_mode) {
 	if (!initialized) {
 		return -EINVAL;
 	}
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
-	shared_data.imu_accel_pwr_mode = pwr_mode;
+	device_settings.imu_accel_pwr_mode = pwr_mode;
 	k_mutex_unlock(&servo_config_mutex);
 	return 0;
 }
 
-int shared_data_get_imu_accel_odr(uint8_t *odr) {
+int device_settings_get_imu_accel_odr(uint8_t *odr) {
 	if (!initialized || odr == NULL) {
 		return -EINVAL;
 	}
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
-	*odr = shared_data.imu_accel_odr;
+	*odr = device_settings.imu_accel_odr;
 	k_mutex_unlock(&servo_config_mutex);
 	return 0;
 }
 
-int shared_data_set_imu_accel_odr(uint8_t odr) {
+int device_settings_set_imu_accel_odr(uint8_t odr) {
 	if (!initialized) {
 		return -EINVAL;
 	}
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
-	shared_data.imu_accel_odr = odr;
+	device_settings.imu_accel_odr = odr;
 	k_mutex_unlock(&servo_config_mutex);
 	return 0;
 }
 
-int shared_data_get_imu_accel_fs(uint8_t *fs) {
+int device_settings_get_imu_accel_fs(uint8_t *fs) {
 	if (!initialized || fs == NULL) {
 		return -EINVAL;
 	}
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
-	*fs = shared_data.imu_accel_fs;
+	*fs = device_settings.imu_accel_fs;
 	k_mutex_unlock(&servo_config_mutex);
 	return 0;
 }
 
-int shared_data_set_imu_accel_fs(uint8_t fs) {
+int device_settings_set_imu_accel_fs(uint8_t fs) {
 	if (!initialized) {
 		return -EINVAL;
 	}
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
-	shared_data.imu_accel_fs = fs;
+	device_settings.imu_accel_fs = fs;
 	k_mutex_unlock(&servo_config_mutex);
 	return 0;
 }
 
-int shared_data_get_imu_gyro_pwr_mode(uint8_t *pwr_mode) {
+int device_settings_get_imu_gyro_pwr_mode(uint8_t *pwr_mode) {
 	if (!initialized || pwr_mode == NULL) {
 		return -EINVAL;
 	}
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
-	*pwr_mode = shared_data.imu_gyro_pwr_mode;
+	*pwr_mode = device_settings.imu_gyro_pwr_mode;
 	k_mutex_unlock(&servo_config_mutex);
 	return 0;
 }
 
-int shared_data_set_imu_gyro_pwr_mode(uint8_t pwr_mode) {
+int device_settings_set_imu_gyro_pwr_mode(uint8_t pwr_mode) {
 	if (!initialized) {
 		return -EINVAL;
 	}
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
-	shared_data.imu_gyro_pwr_mode = pwr_mode;
+	device_settings.imu_gyro_pwr_mode = pwr_mode;
 	k_mutex_unlock(&servo_config_mutex);
 	return 0;
 }
 
-int shared_data_get_imu_gyro_odr(uint8_t *odr) {
+int device_settings_get_imu_gyro_odr(uint8_t *odr) {
 	if (!initialized || odr == NULL) {
 		return -EINVAL;
 	}
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
-	*odr = shared_data.imu_gyro_odr;
+	*odr = device_settings.imu_gyro_odr;
 	k_mutex_unlock(&servo_config_mutex);
 	return 0;
 }
 
-int shared_data_set_imu_gyro_odr(uint8_t odr) {
+int device_settings_set_imu_gyro_odr(uint8_t odr) {
 	if (!initialized) {
 		return -EINVAL;
 	}
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
-	shared_data.imu_gyro_odr = odr;
+	device_settings.imu_gyro_odr = odr;
 	k_mutex_unlock(&servo_config_mutex);
 	return 0;
 }
 
-int shared_data_get_imu_gyro_fs(uint8_t *fs) {
+int device_settings_get_imu_gyro_fs(uint8_t *fs) {
 	if (!initialized || fs == NULL) {
 		return -EINVAL;
 	}
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
-	*fs = shared_data.imu_gyro_fs;
+	*fs = device_settings.imu_gyro_fs;
 	k_mutex_unlock(&servo_config_mutex);
 	return 0;
 }
 
-int shared_data_set_imu_gyro_fs(uint8_t fs) {
+int device_settings_set_imu_gyro_fs(uint8_t fs) {
 	if (!initialized) {
 		return -EINVAL;
 	}
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
-	shared_data.imu_gyro_fs = fs;
+	device_settings.imu_gyro_fs = fs;
 	k_mutex_unlock(&servo_config_mutex);
 	return 0;
 }
 
-int shared_data_get_imu_accel_lpf(uint8_t *lpf) {
+int device_settings_get_imu_accel_lpf(uint8_t *lpf) {
 	if (!initialized || lpf == NULL) {
 		return -EINVAL;
 	}
 
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
-	*lpf = shared_data.imu_accel_lpf;
+	*lpf = device_settings.imu_accel_lpf;
 	k_mutex_unlock(&servo_config_mutex);
 	return 0;
 }
 
-int shared_data_set_imu_accel_lpf(uint8_t lpf) {
+int device_settings_set_imu_accel_lpf(uint8_t lpf) {
 	if (!initialized) {
 		return -EINVAL;
 	}
 
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
-	shared_data.imu_accel_lpf = lpf;
+	device_settings.imu_accel_lpf = lpf;
 	k_mutex_unlock(&servo_config_mutex);
 	return 0;
 }
 
-int shared_data_get_imu_gyro_lpf(uint8_t *lpf) {
+int device_settings_get_imu_gyro_lpf(uint8_t *lpf) {
 	if (!initialized || lpf == NULL) {
 		return -EINVAL;
 	}
 
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
-	*lpf = shared_data.imu_gyro_lpf;
+	*lpf = device_settings.imu_gyro_lpf;
 	k_mutex_unlock(&servo_config_mutex);
 	return 0;
 }
 
-int shared_data_set_imu_gyro_lpf(uint8_t lpf) {
+int device_settings_set_imu_gyro_lpf(uint8_t lpf) {
 	if (!initialized) {
 		return -EINVAL;
 	}
 
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
-	shared_data.imu_gyro_lpf = lpf;
+	device_settings.imu_gyro_lpf = lpf;
 	k_mutex_unlock(&servo_config_mutex);
 	return 0;
 }
@@ -627,12 +627,12 @@ static uint32_t calculate_crc32(const uint8_t *data, size_t len) {
 	return ~crc;
 }
 
-int shared_data_save(void) {
+int device_settings_save(void) {
 	int ret;
 	const struct flash_area *fa;
 	const struct device *flash_dev;
 	struct storage_header header;
-	uint8_t write_buffer[sizeof(struct storage_header) + sizeof(struct shared_data_t)];
+	uint8_t write_buffer[sizeof(struct storage_header) + sizeof(struct device_settings_t)];
 	size_t write_size;
 	off_t offset;
 
@@ -668,11 +668,11 @@ int shared_data_save(void) {
 	header.version = STORAGE_VERSION;
 	
 	/* Calculate CRC32 of the data */
-	header.crc32 = calculate_crc32((const uint8_t *)&shared_data, sizeof(struct shared_data_t));
+	header.crc32 = calculate_crc32((const uint8_t *)&device_settings, sizeof(struct device_settings_t));
 
 	/* Prepare write buffer: header + data */
 	memcpy(write_buffer, &header, sizeof(struct storage_header));
-	memcpy(write_buffer + sizeof(struct storage_header), &shared_data, sizeof(struct shared_data_t));
+	memcpy(write_buffer + sizeof(struct storage_header), &device_settings, sizeof(struct device_settings_t));
 	write_size = sizeof(write_buffer);
 	offset = STORAGE_OFFSET;
 
@@ -725,11 +725,11 @@ int shared_data_save(void) {
 	return 0;
 }
 
-int shared_data_load(void) {
+int device_settings_load(void) {
 	int ret;
 	const struct flash_area *fa;
 	struct storage_header header;
-	struct shared_data_t loaded_data;
+	struct device_settings_t loaded_data;
 	uint32_t calculated_crc;
 	off_t offset;
 
@@ -777,7 +777,7 @@ int shared_data_load(void) {
 
 	/* Read data */
 	ret = flash_area_read(fa, offset + sizeof(struct storage_header), 
-	                      &loaded_data, sizeof(struct shared_data_t));
+	                      &loaded_data, sizeof(struct device_settings_t));
 	if (ret != 0) {
 		LOG_ERR("Failed to read data from flash: %d", ret);
 		flash_area_close(fa);
@@ -786,7 +786,7 @@ int shared_data_load(void) {
 	}
 	
 	/* Verify CRC32 */
-	calculated_crc = calculate_crc32((const uint8_t *)&loaded_data, sizeof(struct shared_data_t));
+	calculated_crc = calculate_crc32((const uint8_t *)&loaded_data, sizeof(struct device_settings_t));
 	if (calculated_crc != header.crc32) {
 		LOG_ERR("CRC32 mismatch: stored=0x%08X, calculated=0x%08X", header.crc32, calculated_crc);
 		flash_area_close(fa);
@@ -794,11 +794,11 @@ int shared_data_load(void) {
 		return -EINVAL;
 	}
 
-	/* Data is valid, copy to shared_data with all mutexes locked */
+	/* Data is valid, copy to device_settings with all mutexes locked */
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
 	k_mutex_lock(&adc_calibration_mutex, K_FOREVER);
 
-	memcpy(&shared_data, &loaded_data, sizeof(struct shared_data_t));
+	memcpy(&device_settings, &loaded_data, sizeof(struct device_settings_t));
 
 	k_mutex_unlock(&adc_calibration_mutex);
 	k_mutex_unlock(&servo_config_mutex);

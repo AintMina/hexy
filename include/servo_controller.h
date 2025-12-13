@@ -79,11 +79,11 @@ uint32_t servo_angle_to_pulse_us(float angle_rad);
 int servo_set_angle(uint8_t channel, float angle_rad);
 
 /**
- * @brief Refresh cached servo configuration from shared_data
+ * @brief Refresh cached servo configuration from device_settings
  * 
- * Fetches the current servo configuration values from shared_data and
+ * Fetches the current servo configuration values from device_settings and
  * updates the local cache. This should be called after modifying
- * servo configuration values in shared_data.
+ * servo configuration values in device_settings.
  * 
  * @return 0 on success, negative error code on failure
  */

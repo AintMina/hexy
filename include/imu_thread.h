@@ -93,10 +93,10 @@ int imu_thread_set_usb_log(bool enable);
 bool imu_thread_get_usb_log(void);
 
 /**
- * @brief Reconfigure IMU with current settings from shared_data
+ * @brief Reconfigure IMU with current settings from device_settings
  * 
  * This function reconfigures the IMU using the current settings stored
- * in shared_data. Useful after changing IMU configuration.
+ * in device_settings. Useful after changing IMU configuration.
  * 
  * @return 0 on success, negative error code on failure
  */

@@ -36,7 +36,7 @@ LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 #include "imu_thread.h"
 #include "servo_controller.h"
 #include "zbus_message.h"
-#include "shared_data.h"
+#include "device_settings.h"
 #include "robot_data.h"
 #include "dma_logger.h"
 
@@ -49,7 +49,7 @@ int main(void) {
 	LOG_INF("Initializing Servo2350...");
 
 	/* Initialize shared data module early (before other modules) */
-	ret = shared_data_init();
+	ret = device_settings_init();
 	if (ret != 0) {
 		LOG_ERR("Failed to initialize shared data: %d", ret);
 		/* Continue anyway - shared data is critical but system may still function */
@@ -96,7 +96,7 @@ int main(void) {
 		LOG_INF("ADC thread module initialized");
 	}
 
-	/* Initialize servo controller module (this also initializes shared_data) */
+	/* Initialize servo controller module (this also initializes device_settings) */
 	ret = servo_controller_init();
 	if (ret != 0) {
 		LOG_ERR("Failed to initialize servo controller: %d", ret);
