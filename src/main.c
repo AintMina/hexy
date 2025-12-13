@@ -37,6 +37,7 @@ LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 #include "zbus_message.h"
 #include "shared_data.h"
 #include "robot_data.h"
+#include "dma_logger.h"
 
 
 #include <zephyr/zbus/zbus.h>
@@ -101,6 +102,15 @@ int main(void) {
 		/* Continue anyway - servo controller is not critical */
 	} else {
 		LOG_INF("Servo controller module initialized");
+	}
+
+	/* Initialize DMA logger module */
+	ret = dma_logger_init();
+	if (ret != 0) {
+		LOG_ERR("Failed to initialize DMA logger: %d", ret);
+		/* Continue anyway - DMA logger is not critical */
+	} else {
+		LOG_INF("DMA logger module initialized");
 	}
 
 	LOG_INF("Initialization complete");

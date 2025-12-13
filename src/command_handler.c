@@ -5,6 +5,7 @@
 #include "servo_controller.h"
 #include "shared_data.h"
 #include "robot_data.h"
+#include "dma_logger.h"
 
 
 #include <errno.h>
@@ -787,6 +788,41 @@ int command_handler_process(struct command_message_t *msg) {
 			} else {
 				LOG_WRN("SET_SERVO_CONFIG command received with insufficient data (need 8 bytes, got %d)", msg->length);
 				return -EINVAL;
+			}
+			break;
+		}
+
+		case ENABLE_DATA_LOG: {
+			/* ENABLE_DATA_LOG command: Enable/disable DMA data logging
+			 * Format: data[0] = enable flag (0 = disable, non-zero = enable)
+			 */
+			if (msg->length >= 1) {
+				uint8_t enable_flag = msg->data[0];
+				
+				if (enable_flag != 0) {
+					int ret = dma_logger_enable();
+					if (ret != 0) {
+						LOG_ERR("Failed to enable DMA logging: %d", ret);
+						return ret;
+					}
+					LOG_INF("ENABLE_DATA_LOG: DMA logging enabled");
+				} else {
+					int ret = dma_logger_disable();
+					if (ret != 0) {
+						LOG_ERR("Failed to disable DMA logging: %d", ret);
+						return ret;
+					}
+					LOG_INF("ENABLE_DATA_LOG: DMA logging disabled");
+				}
+			} else {
+				/* No data provided - toggle current state */
+				if (dma_logger_is_enabled()) {
+					dma_logger_disable();
+					LOG_INF("ENABLE_DATA_LOG: DMA logging disabled (toggle)");
+				} else {
+					dma_logger_enable();
+					LOG_INF("ENABLE_DATA_LOG: DMA logging enabled (toggle)");
+				}
 			}
 			break;
 		}

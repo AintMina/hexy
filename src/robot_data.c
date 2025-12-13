@@ -1,5 +1,6 @@
 #include "robot_data.h"
 #include "servo_controller.h"
+#include "dma_logger.h"
 
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
@@ -435,6 +436,9 @@ int robot_data_set_adc_log_timestamp_and_values(uint32_t timestamp_ms, const int
 	robot_log_data.timestamp_ms = timestamp_ms;
 	memcpy(robot_log_data.adc_values, adc_values, sizeof(robot_log_data.adc_values));
 	k_mutex_unlock(&robot_log_data_mutex);
+
+	/* Trigger DMA transfer if logging is enabled */
+	(void)dma_logger_trigger_transfer();
 
 	return 0;
 }
