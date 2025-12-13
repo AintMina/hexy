@@ -113,5 +113,15 @@ int servo_set_leg_angles(uint8_t leg_num, const float angles[3]);
  */
 int servo_controller_refresh_config(void);
 
+/**
+ * @brief Get all servo angles (for logging purposes)
+ * 
+ * Thread-safe read of all servo angles from servo_controller storage.
+ * 
+ * @param angles Output array to store angles (must be NUM_SERVO_CHANNELS in size)
+ * @return 0 on success, negative error code on failure
+ */
+int servo_get_all_angles(float angles[NUM_SERVO_CHANNELS]);
+
 #endif /* SERVO_CONTROLLER_H */
 

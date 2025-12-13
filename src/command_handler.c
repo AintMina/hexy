@@ -270,18 +270,13 @@ int command_handler_process(struct command_message_t *msg) {
 				/* Copy float data from command message */
 				memcpy(angles, msg->data, NUM_SERVO_CHANNELS * sizeof(float));
 				
-				/* Write to robot data structure */
-				int ret = robot_data_set_servo_angles(angles);
+				/* Write to servo controller (servo_angles moved from robot_data) */
+				/* servo_set_all_angles handles the servo update notification internally */
+				int ret = servo_set_all_angles(angles);
 				if (ret != 0) {
 					LOG_ERR("Failed to set all angles: %d", ret);
 					return ret;
 				}
-				
-				/* Notify servo controller which servos to update (all 18 servos) */
-				struct servo_update_message update_msg = {
-					.servo_mask = 0x3FFFF  /* All 18 bits set (0x3FFFF = bits 0-17) */
-				};
-				zbus_chan_pub(&servo_update_chan, &update_msg, K_NO_WAIT);
 				
 				LOG_DBG("JOINTS command received: %d angles", NUM_SERVO_CHANNELS);
 			} else {
@@ -312,18 +307,13 @@ int command_handler_process(struct command_message_t *msg) {
 				/* Copy float data from command message */
 				memcpy(angles, msg->data, 3 * sizeof(float));
 				
-				/* Write to robot data structure */
-				int ret = robot_data_set_leg_angles(leg_num, angles);
+				/* Write to servo controller (servo_angles moved from robot_data) */
+				/* servo_set_leg_angles handles the servo update notification internally */
+				int ret = servo_set_leg_angles(leg_num, angles);
 				if (ret != 0) {
 					LOG_ERR("Failed to set leg %d angles: %d", leg_num + 1, ret);
 					return ret;
 				}
-				
-				/* Notify servo controller which servos to update (3 servos for this leg) */
-				struct servo_update_message update_msg = {
-					.servo_mask = (0x7U << (leg_num * 3))  /* 3 bits set for leg's servos */
-				};
-				zbus_chan_pub(&servo_update_chan, &update_msg, K_NO_WAIT);
 				
 				LOG_DBG("JOINTS_LEG_%d command received", leg_num + 1);
 			} else {

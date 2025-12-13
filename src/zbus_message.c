@@ -117,7 +117,7 @@ ZBUS_CHAN_DEFINE(
 	NULL,
 	NULL,
 	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
-	ZBUS_MSG_INIT(.timestamp_ms = 0, .angles = {0})  /* Initialize all angles to 0 */
+	ZBUS_MSG_INIT(.timestamp_ms = 0)  /* Initialize timestamp to 0 */
 );
 
 ZBUS_CHAN_DEFINE(

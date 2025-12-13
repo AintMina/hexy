@@ -12,6 +12,9 @@
  * The thread can be enabled and disabled dynamically.
  */
 
+/* Number of ADC channels */
+#define NUM_ADC_CHANNELS 18
+
 /**
  * @brief Initialize the ADC thread module
  * 

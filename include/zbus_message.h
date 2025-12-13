@@ -6,7 +6,8 @@
 #include <stdbool.h>
 
 #include "command_message.h"
-#include "servo_controller.h"
+#include "servo_controller.h"  /* For NUM_SERVO_CHANNELS */
+#include "adc_thread.h"  /* For NUM_ADC_CHANNELS */
 /* ZBUS message definitions for commands starting from LEDS */
 
 /* LEDS command message */
@@ -76,11 +77,9 @@ struct set_adc_average_count_message {
 	uint8_t count;  /* Number of samples to average (1-255) */
 };
 
-/* ADC data message */
-#define NUM_ADC_CHANNELS 18
+/* ADC data message - only contains timestamp */
 struct adc_data_message {
 	uint32_t timestamp_ms;  /* Timestamp in milliseconds */
-	float angles[NUM_ADC_CHANNELS];  /* 18 servo angles in radians (converted from ADC) */
 };
 
 /* USB output message - any thread can publish to this channel to send data over USB */

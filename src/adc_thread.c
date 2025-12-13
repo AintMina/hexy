@@ -3,6 +3,7 @@
 #include "command_message.h"
 #include "mux.h"
 #include "shared_data.h"
+#include "robot_data.h"
 
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
@@ -163,16 +164,18 @@ static void adc_thread_entry(void *p1, void *p2, void *p3) {
 		/* Get timestamp AFTER all ADC readings are complete to reflect actual measurement time */
 		uint32_t timestamp = k_uptime_get_32();
 
-		/* Create and publish zbus message directly (no memcpy needed) */
+		/* Write ADC timestamp and values to log struct in robot_data */
+		int ret = robot_data_set_adc_log_timestamp_and_values(timestamp, adc_values);
+		if (ret != 0) {
+			LOG_ERR("Failed to set ADC log data: %d", ret);
+		}
+
+		/* Create and publish zbus message with only timestamp */
 		struct adc_data_message adc_msg = {
 			.timestamp_ms = timestamp,
 		};
-		/* Copy angles directly into message structure */
-		for (uint8_t i = 0; i < NUM_ADC_CHANNELS; i++) {
-			adc_msg.angles[i] = angles[i];
-		}
 		
-		/* Always publish to adc_data_chan for internal use */
+		/* Always publish to adc_data_chan for internal use (timestamp only) */
 		(void)zbus_chan_pub(&adc_data_chan, &adc_msg, K_NO_WAIT);
 
 		/* Conditionally publish to USB output channel if USB logging is enabled */

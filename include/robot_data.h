@@ -5,6 +5,7 @@
 #include <stdbool.h>
 
 #include "servo_controller.h"
+#include "adc_thread.h"
 
 /**
  * @file robot_data.h
@@ -22,6 +23,13 @@
 /* Number of dimensions (XYZ) */
 #define NUM_DIMENSIONS 3
 
+/* Robot log data structure - for logging ADC timestamp, ADC values, and servo angles */
+struct robot_log_data_t {
+	uint32_t timestamp_ms;  /* ADC timestamp in milliseconds */
+	int16_t adc_values[NUM_ADC_CHANNELS];  /* Raw ADC values (18 channels) */
+	float servo_angles[NUM_SERVO_CHANNELS];  /* Servo angles in radians (18 channels) */
+};
+
 /**
  * @brief Initialize the robot data module
  * 
@@ -32,71 +40,7 @@
  */
 int robot_data_init(void);
 
-/* Servo angles accessors */
-
-/**
- * @brief Get all servo angles
- * 
- * Thread-safe read of all servo angles.
- * 
- * @param angles Output array to store angles (must be NUM_SERVO_CHANNELS in size)
- * @return 0 on success, negative error code on failure
- */
-int robot_data_get_servo_angles(float angles[NUM_SERVO_CHANNELS]);
-
-/**
- * @brief Set all servo angles
- * 
- * Thread-safe write of all servo angles.
- * 
- * @param angles Input array of angles (must be NUM_SERVO_CHANNELS in size)
- * @return 0 on success, negative error code on failure
- */
-int robot_data_set_servo_angles(const float angles[NUM_SERVO_CHANNELS]);
-
-/**
- * @brief Get leg servo angles (3 servos per leg)
- * 
- * Thread-safe read of 3 servo angles for a specific leg.
- * 
- * @param leg_num Leg number (0-5)
- * @param angles Output array to store 3 angles
- * @return 0 on success, negative error code on failure
- */
-int robot_data_get_leg_angles(uint8_t leg_num, float angles[3]);
-
-/**
- * @brief Set leg servo angles (3 servos per leg)
- * 
- * Thread-safe write of 3 servo angles for a specific leg.
- * 
- * @param leg_num Leg number (0-5)
- * @param angles Input array of 3 angles
- * @return 0 on success, negative error code on failure
- */
-int robot_data_set_leg_angles(uint8_t leg_num, const float angles[3]);
-
-/**
- * @brief Get a single servo angle
- * 
- * Thread-safe read of a single servo angle.
- * 
- * @param channel Servo channel (0-17)
- * @param angle_rad Output pointer to store angle
- * @return 0 on success, negative error code on failure
- */
-int robot_data_get_servo_angle(uint8_t channel, float *angle_rad);
-
-/**
- * @brief Set a single servo angle
- * 
- * Thread-safe write of a single servo angle.
- * 
- * @param channel Servo channel (0-17)
- * @param angle_rad Angle in radians
- * @return 0 on success, negative error code on failure
- */
-int robot_data_set_servo_angle(uint8_t channel, float angle_rad);
+/* Servo angles accessors - REMOVED: servo_angles are now stored in servo_controller */
 
 /* Servo offsets accessors */
 
@@ -263,6 +207,39 @@ int robot_data_set_robot_delta_position(const float delta_position[3]);
  * @return 0 on success, negative error code on failure
  */
 int robot_data_set_robot_delta_position_full(const float delta_position[6]);
+
+/* ADC log data accessors */
+
+/**
+ * @brief Set ADC log timestamp and ADC values
+ * 
+ * Thread-safe write of ADC timestamp and raw ADC values to the log structure.
+ * 
+ * @param timestamp_ms ADC timestamp in milliseconds
+ * @param adc_values Array of raw ADC values (must be NUM_ADC_CHANNELS in size)
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_set_adc_log_timestamp_and_values(uint32_t timestamp_ms, const int16_t adc_values[NUM_ADC_CHANNELS]);
+
+/**
+ * @brief Set ADC log servo angles
+ * 
+ * Thread-safe write of servo angles to the log structure.
+ * 
+ * @param servo_angles Array of servo angles in radians (must be NUM_SERVO_CHANNELS in size)
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_set_adc_log_servo_angles(const float servo_angles[NUM_SERVO_CHANNELS]);
+
+/**
+ * @brief Get robot log data
+ * 
+ * Thread-safe read of the complete robot log data structure.
+ * 
+ * @param log_data Output pointer to store log data
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_get_adc_log_data(struct robot_log_data_t *log_data);
 
 #endif /* ROBOT_DATA_H */
 
