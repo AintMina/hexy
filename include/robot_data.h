@@ -40,7 +40,38 @@ struct robot_log_data_t {
  */
 int robot_data_init(void);
 
-/* Servo angles accessors - REMOVED: servo_angles are now stored in servo_controller */
+/* Servo angles accessors */
+
+/**
+ * @brief Get all servo angles
+ * 
+ * Thread-safe read of all servo angles.
+ * 
+ * @param angles Output array to store angles (must be NUM_SERVO_CHANNELS in size)
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_get_all_servo_angles(float angles[NUM_SERVO_CHANNELS]);
+
+/**
+ * @brief Set all servo angles
+ * 
+ * Thread-safe write of all servo angles.
+ * 
+ * @param angles Input array of angles (must be NUM_SERVO_CHANNELS in size)
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_set_all_servo_angles(const float angles[NUM_SERVO_CHANNELS]);
+
+/**
+ * @brief Set leg servo angles (3 servos per leg)
+ * 
+ * Thread-safe write of 3 servo angles for a specific leg.
+ * 
+ * @param leg_num Leg number (0-5)
+ * @param angles Input array of 3 angles
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_set_leg_servo_angles(uint8_t leg_num, const float angles[3]);
 
 /* Servo offsets accessors */
 

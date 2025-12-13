@@ -35,9 +35,7 @@ static struct k_mutex servo_update_mask_mutex;
 /* Semaphore to wake servo controller thread immediately when updates are needed */
 static struct k_sem servo_update_sem;
 
-/* Servo angles storage (moved from robot_data) */
-static float servo_angles[NUM_SERVO_CHANNELS];
-static struct k_mutex servo_angles_mutex;
+/* Servo angles are now stored in robot_data */
 
 /* Cached servo configuration values (fetched from shared_data on init) */
 static uint32_t cached_servo_center_pulse_us = 1500;
@@ -164,11 +162,13 @@ static void servo_controller_thread_entry(void *p1, void *p2, void *p3) {
 			continue;
 		}
 
-		/* Read target angles from local storage */
+		/* Read target angles from robot_data */
 		float angles[NUM_SERVO_CHANNELS];
-		k_mutex_lock(&servo_angles_mutex, K_FOREVER);
-		memcpy(angles, servo_angles, sizeof(servo_angles));
-		k_mutex_unlock(&servo_angles_mutex);
+		int ret = robot_data_get_all_servo_angles(angles);
+		if (ret != 0) {
+			LOG_ERR("Failed to get servo angles from robot_data: %d", ret);
+			continue;
+		}
 
 		/* Apply angles only to servos that need updating */
 		for (uint8_t ch = 0; ch < NUM_SERVO_CHANNELS; ch++) {
@@ -278,13 +278,9 @@ int servo_controller_init(void) {
 	k_mutex_init(&servo_controller_state_mutex);
 	k_mutex_init(&servo_update_mask_mutex);
 	k_mutex_init(&servo_config_cache_mutex);
-	k_mutex_init(&servo_angles_mutex);
 	
 	/* Initialize semaphore for immediate servo updates */
 	k_sem_init(&servo_update_sem, 0, 1);
-	
-	/* Initialize servo angles to zero */
-	memset(servo_angles, 0, sizeof(servo_angles));
 
 	/* Shared data module is automatically initialized early via SYS_INIT */
 
@@ -429,66 +425,6 @@ int servo_set_angle(uint8_t channel, float angle_rad) {
 		return ret;
 	}
 
-	return 0;
-}
-
-int servo_set_all_angles(const float angles[NUM_SERVO_CHANNELS]) {
-	if (angles == NULL) {
-		return -EINVAL;
-	}
-	
-	k_mutex_lock(&servo_angles_mutex, K_FOREVER);
-	memcpy(servo_angles, angles, sizeof(servo_angles));
-	k_mutex_unlock(&servo_angles_mutex);
-	
-	/* Notify servo controller thread to update all servos */
-	uint32_t all_servos_mask = (1U << NUM_SERVO_CHANNELS) - 1;
-	k_mutex_lock(&servo_update_mask_mutex, K_FOREVER);
-	servo_update_mask |= all_servos_mask;
-	k_mutex_unlock(&servo_update_mask_mutex);
-	k_sem_give(&servo_update_sem);
-	
-	return 0;
-}
-
-int servo_set_leg_angles(uint8_t leg_num, const float angles[3]) {
-	if (leg_num >= (NUM_SERVO_CHANNELS / 3)) {
-		LOG_ERR("Invalid leg number: %d", leg_num);
-		return -EINVAL;
-	}
-	if (angles == NULL) {
-		return -EINVAL;
-	}
-	
-	/* Each leg has 3 servos: leg 0 = servos 0-2, leg 1 = servos 3-5, etc. */
-	uint8_t base_channel = leg_num * 3;
-	uint32_t leg_mask = (1U << (base_channel + 0)) | (1U << (base_channel + 1)) | (1U << (base_channel + 2));
-	
-	k_mutex_lock(&servo_angles_mutex, K_FOREVER);
-	servo_angles[base_channel + 0] = angles[0];
-	servo_angles[base_channel + 1] = angles[1];
-	servo_angles[base_channel + 2] = angles[2];
-	k_mutex_unlock(&servo_angles_mutex);
-	
-	/* Notify servo controller thread to update these servos */
-	k_mutex_lock(&servo_update_mask_mutex, K_FOREVER);
-	servo_update_mask |= leg_mask;
-	k_mutex_unlock(&servo_update_mask_mutex);
-	k_sem_give(&servo_update_sem);
-	
-	return 0;
-}
-
-/* Get servo angles for logging purposes */
-int servo_get_all_angles(float angles[NUM_SERVO_CHANNELS]) {
-	if (angles == NULL) {
-		return -EINVAL;
-	}
-	
-	k_mutex_lock(&servo_angles_mutex, K_FOREVER);
-	memcpy(angles, servo_angles, sizeof(servo_angles));
-	k_mutex_unlock(&servo_angles_mutex);
-	
 	return 0;
 }
 

@@ -79,30 +79,6 @@ uint32_t servo_angle_to_pulse_us(float angle_rad);
 int servo_set_angle(uint8_t channel, float angle_rad);
 
 /**
- * @brief Set all servo angles in radians (fast, direct update)
- * 
- * Updates all 18 servo angles in the shared data structure.
- * The servo controller thread will apply these angles on its next cycle.
- * This is faster than individual servo_set_angle() calls.
- * 
- * @param angles Array of 18 angles in radians
- * @return 0 on success, negative error code on failure
- */
-int servo_set_all_angles(const float angles[NUM_SERVO_CHANNELS]);
-
-/**
- * @brief Set leg servo angles (3 servos per leg)
- * 
- * Updates 3 servos for a specific leg (0-5).
- * Each leg has 3 servos: leg 0 = servos 0-2, leg 1 = servos 3-5, etc.
- * 
- * @param leg_num Leg number (0-5)
- * @param angles Array of 3 angles in radians
- * @return 0 on success, negative error code on failure
- */
-int servo_set_leg_angles(uint8_t leg_num, const float angles[3]);
-
-/**
  * @brief Refresh cached servo configuration from shared_data
  * 
  * Fetches the current servo configuration values from shared_data and
@@ -112,16 +88,6 @@ int servo_set_leg_angles(uint8_t leg_num, const float angles[3]);
  * @return 0 on success, negative error code on failure
  */
 int servo_controller_refresh_config(void);
-
-/**
- * @brief Get all servo angles (for logging purposes)
- * 
- * Thread-safe read of all servo angles from servo_controller storage.
- * 
- * @param angles Output array to store angles (must be NUM_SERVO_CHANNELS in size)
- * @return 0 on success, negative error code on failure
- */
-int servo_get_all_angles(float angles[NUM_SERVO_CHANNELS]);
 
 #endif /* SERVO_CONTROLLER_H */
 
