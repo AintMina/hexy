@@ -178,6 +178,10 @@ def main():
                        help='Accelerometer full-scale range (0x0-0x4: 0=16G, 1=8G, 2=4G, 3=2G, 4=1G, default: keep current or use 0x0)')
     parser.add_argument('--gyro-fs', type=int, default=None,
                        help='Gyroscope full-scale range (0-8: 0=2000dps, 1=1000dps, 2=500dps, 3=250dps, 4=125dps, 5=62.5dps, 6=31.25dps, 7=15.625dps, 8=7.8125dps, default: keep current or use 0x0)')
+    parser.add_argument('--accel-lpf', type=int, default=None,
+                       help='Accelerometer low-pass filter (0-7: higher = more filtering, default: keep current or use 4)')
+    parser.add_argument('--gyro-lpf', type=int, default=None,
+                       help='Gyroscope low-pass filter (0-7: higher = more filtering, default: keep current or use 4)')
     parser.add_argument('-v', '--verbose', action='store_true', help='Show detailed information')
     
     args = parser.parse_args()
@@ -213,6 +217,14 @@ def main():
         print(f"Error: Gyroscope FS must be between 0 and 8 (got {args.gyro_fs})")
         sys.exit(1)
     
+    # Validate LPF values
+    if args.accel_lpf is not None and (args.accel_lpf < 0 or args.accel_lpf > 7):
+        print(f"Error: Accelerometer LPF must be between 0 and 7 (got {args.accel_lpf})")
+        sys.exit(1)
+    if args.gyro_lpf is not None and (args.gyro_lpf < 0 or args.gyro_lpf > 7):
+        print(f"Error: Gyroscope LPF must be between 0 and 7 (got {args.gyro_lpf})")
+        sys.exit(1)
+    
     print(f"IMU Data Logger")
     print(f"Port: {args.port}")
     print(f"Output: {args.output}")
@@ -232,6 +244,10 @@ def main():
         fs_names = {0: '2000dps', 1: '1000dps', 2: '500dps', 3: '250dps', 4: '125dps', 
                    5: '62.5dps', 6: '31.25dps', 7: '15.625dps', 8: '7.8125dps'}
         print(f"Gyro FS: {args.gyro_fs} ({fs_names.get(args.gyro_fs, 'Unknown')})")
+    if args.accel_lpf is not None:
+        print(f"Accel LPF: {args.accel_lpf} (higher = more filtering)")
+    if args.gyro_lpf is not None:
+        print(f"Gyro LPF: {args.gyro_lpf} (higher = more filtering)")
     print(f"Duration: {args.duration if args.duration > 0 else 'Infinite'} seconds")
     print()
     
@@ -251,26 +267,30 @@ def main():
             time.sleep(0.2)
             
             command, data_bytes = read_response(ser, timeout=1.0, verbose=args.verbose)
-            if command != GET_IMU_CONFIG_COMMAND or len(data_bytes) < 6:
+            if command != GET_IMU_CONFIG_COMMAND or len(data_bytes) < 8:
                 print("Warning: Failed to read IMU configuration, using defaults")
-                # Default values - matching working reference config
+                # Default values - optimized for robot motion tracking
                 original_config = {
-                    'accel_pwr_mode': 2,  # LP mode (Low Power)
-                    'accel_odr': 0xF,     # 1.5625 Hz
-                    'accel_fs': 0x0,      # FS 0x0
-                    'gyro_pwr_mode': 2,   # LP mode (Low Power)
-                    'gyro_odr': 0xF,      # 1.5625 Hz
-                    'gyro_fs': 0x0        # FS 0x0
+                    'accel_pwr_mode': 3,  # LN mode (Low Noise)
+                    'accel_odr': 0x9,     # 100 Hz
+                    'accel_fs': 0x0,      # FS 0x0 = 16G
+                    'accel_lpf': 4,       # LPF 4 = moderate filtering
+                    'gyro_pwr_mode': 3,   # LN mode (Low Noise)
+                    'gyro_odr': 0x9,      # 100 Hz
+                    'gyro_fs': 0x0,       # FS 0x0 = 2000dps
+                    'gyro_lpf': 4         # LPF 4 = moderate filtering
                 }
             else:
-                # Parse current config: 6 bytes
+                # Parse current config: 8 bytes
                 original_config = {
                     'accel_pwr_mode': data_bytes[0],
                     'accel_odr': data_bytes[1],
                     'accel_fs': data_bytes[2],
-                    'gyro_pwr_mode': data_bytes[3],
-                    'gyro_odr': data_bytes[4],
-                    'gyro_fs': data_bytes[5]
+                    'accel_lpf': data_bytes[3],
+                    'gyro_pwr_mode': data_bytes[4],
+                    'gyro_odr': data_bytes[5],
+                    'gyro_fs': data_bytes[6],
+                    'gyro_lpf': data_bytes[7]
                 }
                 if args.verbose:
                     print(f"  Current config: accel_odr=0x{original_config['accel_odr']:02X}, "
@@ -284,38 +304,50 @@ def main():
             
             if args.accel:
                 new_config['accel_odr'] = args.odr
-                # Use provided power mode, or default to 2 (LP) if not specified
+                # Use provided power mode, or default to 3 (LN) if not specified
                 if args.accel_pwr_mode is not None:
                     new_config['accel_pwr_mode'] = args.accel_pwr_mode
-                elif new_config['accel_pwr_mode'] == 0:  # If currently OFF, set to LP
-                    new_config['accel_pwr_mode'] = 2
+                elif new_config['accel_pwr_mode'] == 0:  # If currently OFF, set to LN
+                    new_config['accel_pwr_mode'] = 3
                 # Use provided FS, or default to 0x0 if not specified
                 if args.accel_fs is not None:
                     new_config['accel_fs'] = args.accel_fs
                 elif new_config['accel_fs'] not in [0, 1, 2, 3, 4]:  # If invalid, set to 0x0
                     new_config['accel_fs'] = 0x0
+                # Use provided LPF, or default to 4 if not specified
+                if args.accel_lpf is not None:
+                    new_config['accel_lpf'] = args.accel_lpf
+                elif 'accel_lpf' not in new_config or new_config['accel_lpf'] not in range(8):  # If invalid, set to 4
+                    new_config['accel_lpf'] = 4
             
             if args.gyro:
                 new_config['gyro_odr'] = args.odr
-                # Use provided power mode, or default to 2 (LP) if not specified
+                # Use provided power mode, or default to 3 (LN) if not specified
                 if args.gyro_pwr_mode is not None:
                     new_config['gyro_pwr_mode'] = args.gyro_pwr_mode
-                elif new_config['gyro_pwr_mode'] == 0:  # If currently OFF, set to LP
-                    new_config['gyro_pwr_mode'] = 2
+                elif new_config['gyro_pwr_mode'] == 0:  # If currently OFF, set to LN
+                    new_config['gyro_pwr_mode'] = 3
                 # Use provided FS, or default to 0x0 if not specified
                 if args.gyro_fs is not None:
                     new_config['gyro_fs'] = args.gyro_fs
                 elif new_config['gyro_fs'] not in [0, 1, 2, 3, 4, 5, 6, 7, 8]:  # If invalid, set to 0x0
                     new_config['gyro_fs'] = 0x0
+                # Use provided LPF, or default to 4 if not specified
+                if args.gyro_lpf is not None:
+                    new_config['gyro_lpf'] = args.gyro_lpf
+                elif 'gyro_lpf' not in new_config or new_config['gyro_lpf'] not in range(8):  # If invalid, set to 4
+                    new_config['gyro_lpf'] = 4
             
-            # Send SET_IMU_CONFIG command with new settings
+            # Send SET_IMU_CONFIG command with new settings (8 bytes)
             config_data = [
                 new_config['accel_pwr_mode'],
                 new_config['accel_odr'],
                 new_config['accel_fs'],
+                new_config['accel_lpf'],
                 new_config['gyro_pwr_mode'],
                 new_config['gyro_odr'],
-                new_config['gyro_fs']
+                new_config['gyro_fs'],
+                new_config['gyro_lpf']
             ]
             message = create_message(SET_IMU_CONFIG_COMMAND, config_data)
             ser.write(message)
@@ -469,9 +501,11 @@ def main():
                 original_config['accel_pwr_mode'],
                 original_config['accel_odr'],
                 original_config['accel_fs'],
+                original_config.get('accel_lpf', 4),  # Default to 4 if not in original config
                 original_config['gyro_pwr_mode'],
                 original_config['gyro_odr'],
-                original_config['gyro_fs']
+                original_config['gyro_fs'],
+                original_config.get('gyro_lpf', 4)    # Default to 4 if not in original config
             ]
             message = create_message(SET_IMU_CONFIG_COMMAND, restore_config_data)
             ser.write(message)

@@ -296,6 +296,38 @@ int shared_data_get_imu_gyro_fs(uint8_t *fs);
  */
 int shared_data_set_imu_gyro_fs(uint8_t fs);
 
+/**
+ * @brief Get IMU accelerometer low-pass filter
+ * 
+ * @param lpf Output pointer to store LPF value (0-7)
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_get_imu_accel_lpf(uint8_t *lpf);
+
+/**
+ * @brief Set IMU accelerometer low-pass filter
+ * 
+ * @param lpf LPF value (0-7, higher = more filtering)
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_set_imu_accel_lpf(uint8_t lpf);
+
+/**
+ * @brief Get IMU gyroscope low-pass filter
+ * 
+ * @param lpf Output pointer to store LPF value (0-7)
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_get_imu_gyro_lpf(uint8_t *lpf);
+
+/**
+ * @brief Set IMU gyroscope low-pass filter
+ * 
+ * @param lpf LPF value (0-7, higher = more filtering)
+ * @return 0 on success, negative error code on failure
+ */
+int shared_data_set_imu_gyro_lpf(uint8_t lpf);
+
 /* Storage functions */
 
 /**

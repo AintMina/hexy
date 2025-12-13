@@ -24,9 +24,11 @@ struct shared_data_t {
 	uint8_t imu_accel_pwr_mode;  /* Accelerometer power mode (0=OFF, 2=LP, 3=LN) */
 	uint8_t imu_accel_odr;        /* Accelerometer ODR (0x3-0xF, see ACCEL_CONFIG0_ACCEL_ODR_*) */
 	uint8_t imu_accel_fs;         /* Accelerometer full scale (0x0-0x4, see ACCEL_CONFIG0_ACCEL_UI_FS_SEL_*) */
+	uint8_t imu_accel_lpf;        /* Accelerometer low-pass filter (0-7, see ACCEL_CONFIG1_ACCEL_UI_FILT_BW_*) */
 	uint8_t imu_gyro_pwr_mode;    /* Gyroscope power mode (0=OFF, 1=STANDBY, 2=LP, 3=LN) */
 	uint8_t imu_gyro_odr;         /* Gyroscope ODR (0x3-0xF, see GYRO_CONFIG0_GYRO_ODR_*) */
 	uint8_t imu_gyro_fs;          /* Gyroscope full scale (0-8, see GYRO_CONFIG0_GYRO_UI_FS_SEL_*) */
+	uint8_t imu_gyro_lpf;         /* Gyroscope low-pass filter (0-7, see GYRO_CONFIG1_GYRO_UI_FILT_BW_*) */
 };
 
 /* Static instance */
@@ -41,7 +43,7 @@ static bool initialized = false;
 
 /* Flash storage definitions */
 #define STORAGE_MAGIC 0x53484152  /* "SHAR" */
-#define STORAGE_VERSION 9  /* Version 9: Updated IMU power modes to match working reference (LP mode) */
+#define STORAGE_VERSION 10  /* Version 10: Added IMU low-pass filter (LPF) configuration */
 #define STORAGE_OFFSET 0  /* Store at beginning of settings partition */
 
 /* Storage header structure */
@@ -82,18 +84,21 @@ int shared_data_init_defaults(void) {
 	}
 	k_mutex_unlock(&adc_calibration_mutex);
 
-	/* Initialize IMU configuration defaults - matching working reference config
-	 * Working reference: PWR_MGMT0=0x0A (accel mode 2=LP, gyro mode 2=LP),
-	 *                     ACCEL_CONFIG0=0x0F (ODR 0xF=1.5625Hz, FS 0x0),
-	 *                     GYRO_CONFIG0=0x0F (ODR 0xF=1.5625Hz, FS 0x0)
+	/* Initialize IMU configuration defaults - optimized for robot motion tracking at ~100Hz
+	 * Power mode: LN (Low Noise) for better accuracy
+	 * ODR: 0x9 = 100 Hz for responsive motion tracking
+	 * FS: 0x0 = 16G for accel, 2000dps for gyro (reasonable for robot motion)
+	 * LPF: 4 = moderate filtering for noise reduction without excessive delay
 	 */
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
-	shared_data.imu_accel_pwr_mode = 2;  /* LP mode (Low Power) - matches working reference */
-	shared_data.imu_accel_odr = 0xF;      /* 0xF = 1.5625 Hz (slowest rate) */
-	shared_data.imu_accel_fs = 0x0;        /* FS 0x0 - matches working reference */
-	shared_data.imu_gyro_pwr_mode = 2;    /* LP mode (Low Power) - matches working reference */
-	shared_data.imu_gyro_odr = 0xF;       /* 0xF = 1.5625 Hz (slowest rate) */
-	shared_data.imu_gyro_fs = 0x0;        /* FS 0x0 - matches working reference */
+	shared_data.imu_accel_pwr_mode = 3;  /* LN mode (Low Noise) for better accuracy */
+	shared_data.imu_accel_odr = 0x9;      /* 0x9 = 100 Hz */
+	shared_data.imu_accel_fs = 0x0;        /* FS 0x0 = 16G */
+	shared_data.imu_accel_lpf = 4;        /* LPF 4 = moderate filtering */
+	shared_data.imu_gyro_pwr_mode = 3;    /* LN mode (Low Noise) for better accuracy */
+	shared_data.imu_gyro_odr = 0x9;       /* 0x9 = 100 Hz */
+	shared_data.imu_gyro_fs = 0x0;        /* FS 0x0 = 2000dps */
+	shared_data.imu_gyro_lpf = 4;         /* LPF 4 = moderate filtering */
 	k_mutex_unlock(&servo_config_mutex);
 
 	LOG_INF("Shared data defaults initialized");
@@ -552,6 +557,50 @@ int shared_data_set_imu_gyro_fs(uint8_t fs) {
 	}
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
 	shared_data.imu_gyro_fs = fs;
+	k_mutex_unlock(&servo_config_mutex);
+	return 0;
+}
+
+int shared_data_get_imu_accel_lpf(uint8_t *lpf) {
+	if (!initialized || lpf == NULL) {
+		return -EINVAL;
+	}
+
+	k_mutex_lock(&servo_config_mutex, K_FOREVER);
+	*lpf = shared_data.imu_accel_lpf;
+	k_mutex_unlock(&servo_config_mutex);
+	return 0;
+}
+
+int shared_data_set_imu_accel_lpf(uint8_t lpf) {
+	if (!initialized) {
+		return -EINVAL;
+	}
+
+	k_mutex_lock(&servo_config_mutex, K_FOREVER);
+	shared_data.imu_accel_lpf = lpf;
+	k_mutex_unlock(&servo_config_mutex);
+	return 0;
+}
+
+int shared_data_get_imu_gyro_lpf(uint8_t *lpf) {
+	if (!initialized || lpf == NULL) {
+		return -EINVAL;
+	}
+
+	k_mutex_lock(&servo_config_mutex, K_FOREVER);
+	*lpf = shared_data.imu_gyro_lpf;
+	k_mutex_unlock(&servo_config_mutex);
+	return 0;
+}
+
+int shared_data_set_imu_gyro_lpf(uint8_t lpf) {
+	if (!initialized) {
+		return -EINVAL;
+	}
+
+	k_mutex_lock(&servo_config_mutex, K_FOREVER);
+	shared_data.imu_gyro_lpf = lpf;
 	k_mutex_unlock(&servo_config_mutex);
 	return 0;
 }

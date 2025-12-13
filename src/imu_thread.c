@@ -28,7 +28,9 @@ LOG_MODULE_REGISTER(imu_thread, LOG_LEVEL_INF);
 #define IOC_PAD_SCENARIO_AUX_OVRD  0x30
 #define PWR_MGMT0                  0x10
 #define ACCEL_CONFIG0              0x1B
+#define ACCEL_CONFIG1              0x1E  /* Accelerometer LPF configuration */
 #define GYRO_CONFIG0               0x1C
+#define GYRO_CONFIG1               0x1F  /* Gyroscope LPF configuration */
 #define FIFO_CONFIG0               0x1D
 #define INT1_CONFIG0               0x16
 #define ACCEL_DATA_X1              0x00
@@ -103,8 +105,8 @@ static int imu_read_regs(uint8_t reg, uint8_t *data, uint8_t len) {
  */
 static int imu_configure(void) {
 	int ret;
-	uint8_t accel_pwr_mode, accel_odr, accel_fs;
-	uint8_t gyro_pwr_mode, gyro_odr, gyro_fs;
+	uint8_t accel_pwr_mode, accel_odr, accel_fs, accel_lpf;
+	uint8_t gyro_pwr_mode, gyro_odr, gyro_fs, gyro_lpf;
 
 	/* Get settings from shared_data */
 	ret = shared_data_get_imu_accel_pwr_mode(&accel_pwr_mode);
@@ -122,6 +124,11 @@ static int imu_configure(void) {
 		LOG_ERR("Failed to get accel FS: %d", ret);
 		return ret;
 	}
+	ret = shared_data_get_imu_accel_lpf(&accel_lpf);
+	if (ret != 0) {
+		LOG_ERR("Failed to get accel LPF: %d", ret);
+		return ret;
+	}
 	ret = shared_data_get_imu_gyro_pwr_mode(&gyro_pwr_mode);
 	if (ret != 0) {
 		LOG_ERR("Failed to get gyro power mode: %d", ret);
@@ -135,6 +142,11 @@ static int imu_configure(void) {
 	ret = shared_data_get_imu_gyro_fs(&gyro_fs);
 	if (ret != 0) {
 		LOG_ERR("Failed to get gyro FS: %d", ret);
+		return ret;
+	}
+	ret = shared_data_get_imu_gyro_lpf(&gyro_lpf);
+	if (ret != 0) {
+		LOG_ERR("Failed to get gyro LPF: %d", ret);
 		return ret;
 	}
 
@@ -191,7 +203,29 @@ static int imu_configure(void) {
 	}
 	k_msleep(20);
 
-	/* 6. FIFO_CONFIG0 (optional, set to default) */
+	/* 6. ACCEL_CONFIG1: LPF bandwidth (bits [2:0] = ACCEL_UI_FILT_BW)
+	 * Format: LPF in bits [2:0], other bits should be 0
+	 */
+	uint8_t accel_config1_val = accel_lpf & 0x07;
+	ret = imu_write_reg(ACCEL_CONFIG1, accel_config1_val);
+	if (ret != 0) {
+		LOG_ERR("Failed to write ACCEL_CONFIG1: %d", ret);
+		return ret;
+	}
+	k_msleep(20);
+
+	/* 7. GYRO_CONFIG1: LPF bandwidth (bits [2:0] = GYRO_UI_FILT_BW)
+	 * Format: LPF in bits [2:0], other bits should be 0
+	 */
+	uint8_t gyro_config1_val = gyro_lpf & 0x07;
+	ret = imu_write_reg(GYRO_CONFIG1, gyro_config1_val);
+	if (ret != 0) {
+		LOG_ERR("Failed to write GYRO_CONFIG1: %d", ret);
+		return ret;
+	}
+	k_msleep(20);
+
+	/* 8. FIFO_CONFIG0 (optional, set to default) */
 	ret = imu_write_reg(FIFO_CONFIG0, 0x47);  /* Default from reference */
 	if (ret != 0) {
 		LOG_ERR("Failed to write FIFO_CONFIG0: %d", ret);
@@ -199,7 +233,7 @@ static int imu_configure(void) {
 	}
 	k_msleep(20);
 
-	/* 7. INT1_CONFIG0: Configure INT1 for data ready interrupt
+	/* 9. INT1_CONFIG0: Configure INT1 for data ready interrupt
 	 * Reference code uses 0x04 (0b00000100) - bit 2 set
 	 * This enables the data ready interrupt on INT1 pin
 	 */
@@ -210,8 +244,8 @@ static int imu_configure(void) {
 	}
 	k_msleep(20);
 
-	LOG_INF("IMU configured: accel_pwr=%d, accel_odr=0x%02X, accel_fs=0x%02X, gyro_pwr=%d, gyro_odr=0x%02X, gyro_fs=%d",
-		accel_pwr_mode, accel_odr, accel_fs, gyro_pwr_mode, gyro_odr, gyro_fs);
+	LOG_INF("IMU configured: accel_pwr=%d, accel_odr=0x%02X, accel_fs=0x%02X, accel_lpf=%d, gyro_pwr=%d, gyro_odr=0x%02X, gyro_fs=%d, gyro_lpf=%d",
+		accel_pwr_mode, accel_odr, accel_fs, accel_lpf, gyro_pwr_mode, gyro_odr, gyro_fs, gyro_lpf);
 
 	return 0;
 }
@@ -329,12 +363,16 @@ static void imu_thread_entry(void *p1, void *p2, void *p3) {
 
 		/* Read accelerometer if enabled - reading data registers clears the interrupt
 		 * Following reference code: read immediately when interrupt fires
+		 * Note: ICM45686 stores data as high byte first (big-endian)
+		 * Register 0x00 = ACCEL_DATA_X1 (high byte), 0x01 = ACCEL_DATA_X0 (low byte)
+		 * However, I2C read may return bytes in different order, so we swap if needed
 		 */
 		if (accel_enabled) {
 			if (imu_read_regs(ACCEL_DATA_X1, data, 6) == 0) {
-				accel[0] = (int16_t)((data[0] << 8) | data[1]);
-				accel[1] = (int16_t)((data[2] << 8) | data[3]);
-				accel[2] = (int16_t)((data[4] << 8) | data[5]);
+				/* Try swapped byte order: data[1] = high byte, data[0] = low byte */
+				accel[0] = (int16_t)((data[1] << 8) | data[0]);
+				accel[1] = (int16_t)((data[3] << 8) | data[2]);
+				accel[2] = (int16_t)((data[5] << 8) | data[4]);
 				LOG_DBG("Accel: X=%d, Y=%d, Z=%d", accel[0], accel[1], accel[2]);
 				/* Write to robot_data */
 				robot_data_set_imu_accel(timestamp_ms, accel);
@@ -346,9 +384,10 @@ static void imu_thread_entry(void *p1, void *p2, void *p3) {
 		/* Read gyroscope if enabled */
 		if (gyro_enabled) {
 			if (imu_read_regs(GYRO_DATA_X1, data, 6) == 0) {
-				gyro[0] = (int16_t)((data[0] << 8) | data[1]);
-				gyro[1] = (int16_t)((data[2] << 8) | data[3]);
-				gyro[2] = (int16_t)((data[4] << 8) | data[5]);
+				/* Try swapped byte order: data[1] = high byte, data[0] = low byte */
+				gyro[0] = (int16_t)((data[1] << 8) | data[0]);
+				gyro[1] = (int16_t)((data[3] << 8) | data[2]);
+				gyro[2] = (int16_t)((data[5] << 8) | data[4]);
 				LOG_DBG("Gyro: X=%d, Y=%d, Z=%d", gyro[0], gyro[1], gyro[2]);
 				/* Write to robot_data */
 				robot_data_set_imu_gyro(timestamp_ms, gyro);

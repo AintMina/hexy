@@ -1023,11 +1023,11 @@ int command_handler_process(struct command_message_t *msg) {
 
 		case GET_IMU_CONFIG: {
 			/* GET_IMU_CONFIG command: Get IMU configuration settings
-			 * Response: 6 bytes: accel_pwr_mode (1), accel_odr (1), accel_fs (1),
-			 *                      gyro_pwr_mode (1), gyro_odr (1), gyro_fs (1)
+			 * Response: 8 bytes: accel_pwr_mode (1), accel_odr (1), accel_fs (1), accel_lpf (1),
+			 *                      gyro_pwr_mode (1), gyro_odr (1), gyro_fs (1), gyro_lpf (1)
 			 */
-			uint8_t accel_pwr_mode, accel_odr, accel_fs;
-			uint8_t gyro_pwr_mode, gyro_odr, gyro_fs;
+			uint8_t accel_pwr_mode, accel_odr, accel_fs, accel_lpf;
+			uint8_t gyro_pwr_mode, gyro_odr, gyro_fs, gyro_lpf;
 			int ret;
 
 			ret = shared_data_get_imu_accel_pwr_mode(&accel_pwr_mode);
@@ -1045,6 +1045,11 @@ int command_handler_process(struct command_message_t *msg) {
 				LOG_ERR("Failed to get accel FS: %d", ret);
 				return ret;
 			}
+			ret = shared_data_get_imu_accel_lpf(&accel_lpf);
+			if (ret != 0) {
+				LOG_ERR("Failed to get accel LPF: %d", ret);
+				return ret;
+			}
 			ret = shared_data_get_imu_gyro_pwr_mode(&gyro_pwr_mode);
 			if (ret != 0) {
 				LOG_ERR("Failed to get gyro power mode: %d", ret);
@@ -1060,37 +1065,46 @@ int command_handler_process(struct command_message_t *msg) {
 				LOG_ERR("Failed to get gyro FS: %d", ret);
 				return ret;
 			}
+			ret = shared_data_get_imu_gyro_lpf(&gyro_lpf);
+			if (ret != 0) {
+				LOG_ERR("Failed to get gyro LPF: %d", ret);
+				return ret;
+			}
 
-			/* Prepare response data: 6 bytes */
+			/* Prepare response data: 8 bytes */
 			struct usb_output_message usb_output_msg;
-			uint8_t response_data[6];
+			uint8_t response_data[8];
 			response_data[0] = accel_pwr_mode;
 			response_data[1] = accel_odr;
 			response_data[2] = accel_fs;
-			response_data[3] = gyro_pwr_mode;
-			response_data[4] = gyro_odr;
-			response_data[5] = gyro_fs;
+			response_data[3] = accel_lpf;
+			response_data[4] = gyro_pwr_mode;
+			response_data[5] = gyro_odr;
+			response_data[6] = gyro_fs;
+			response_data[7] = gyro_lpf;
 
 			command_create_message(&usb_output_msg.cmd_msg, sizeof(response_data), GET_IMU_CONFIG, response_data);
 			zbus_chan_pub(&usb_output_chan, &usb_output_msg, K_NO_WAIT);
 
-			LOG_INF("GET_IMU_CONFIG: accel_pwr=%d, accel_odr=0x%02X, accel_fs=0x%02X, gyro_pwr=%d, gyro_odr=0x%02X, gyro_fs=%d",
-				accel_pwr_mode, accel_odr, accel_fs, gyro_pwr_mode, gyro_odr, gyro_fs);
+			LOG_INF("GET_IMU_CONFIG: accel_pwr=%d, accel_odr=0x%02X, accel_fs=0x%02X, accel_lpf=%d, gyro_pwr=%d, gyro_odr=0x%02X, gyro_fs=%d, gyro_lpf=%d",
+				accel_pwr_mode, accel_odr, accel_fs, accel_lpf, gyro_pwr_mode, gyro_odr, gyro_fs, gyro_lpf);
 			break;
 		}
 
 		case SET_IMU_CONFIG: {
 			/* SET_IMU_CONFIG command: Set IMU configuration settings
-			 * Format: 6 bytes: accel_pwr_mode (1), accel_odr (1), accel_fs (1),
-			 *                    gyro_pwr_mode (1), gyro_odr (1), gyro_fs (1)
+			 * Format: 8 bytes: accel_pwr_mode (1), accel_odr (1), accel_fs (1), accel_lpf (1),
+			 *                    gyro_pwr_mode (1), gyro_odr (1), gyro_fs (1), gyro_lpf (1)
 			 */
-			if (msg->length >= 6) {
+			if (msg->length >= 8) {
 				uint8_t accel_pwr_mode = msg->data[0];
 				uint8_t accel_odr = msg->data[1];
 				uint8_t accel_fs = msg->data[2];
-				uint8_t gyro_pwr_mode = msg->data[3];
-				uint8_t gyro_odr = msg->data[4];
-				uint8_t gyro_fs = msg->data[5];
+				uint8_t accel_lpf = msg->data[3];
+				uint8_t gyro_pwr_mode = msg->data[4];
+				uint8_t gyro_odr = msg->data[5];
+				uint8_t gyro_fs = msg->data[6];
+				uint8_t gyro_lpf = msg->data[7];
 				int ret;
 
 				/* Set all IMU settings */
@@ -1109,6 +1123,11 @@ int command_handler_process(struct command_message_t *msg) {
 					LOG_ERR("Failed to set accel FS: %d", ret);
 					return ret;
 				}
+				ret = shared_data_set_imu_accel_lpf(accel_lpf);
+				if (ret != 0) {
+					LOG_ERR("Failed to set accel LPF: %d", ret);
+					return ret;
+				}
 				ret = shared_data_set_imu_gyro_pwr_mode(gyro_pwr_mode);
 				if (ret != 0) {
 					LOG_ERR("Failed to set gyro power mode: %d", ret);
@@ -1124,6 +1143,11 @@ int command_handler_process(struct command_message_t *msg) {
 					LOG_ERR("Failed to set gyro FS: %d", ret);
 					return ret;
 				}
+				ret = shared_data_set_imu_gyro_lpf(gyro_lpf);
+				if (ret != 0) {
+					LOG_ERR("Failed to set gyro LPF: %d", ret);
+					return ret;
+				}
 
 				/* Reconfigure IMU with new settings */
 				ret = imu_thread_reconfigure();
@@ -1132,10 +1156,10 @@ int command_handler_process(struct command_message_t *msg) {
 					return ret;
 				}
 
-				LOG_INF("SET_IMU_CONFIG: accel_pwr=%d, accel_odr=0x%02X, accel_fs=0x%02X, gyro_pwr=%d, gyro_odr=0x%02X, gyro_fs=%d",
-					accel_pwr_mode, accel_odr, accel_fs, gyro_pwr_mode, gyro_odr, gyro_fs);
+				LOG_INF("SET_IMU_CONFIG: accel_pwr=%d, accel_odr=0x%02X, accel_fs=0x%02X, accel_lpf=%d, gyro_pwr=%d, gyro_odr=0x%02X, gyro_fs=%d, gyro_lpf=%d",
+					accel_pwr_mode, accel_odr, accel_fs, accel_lpf, gyro_pwr_mode, gyro_odr, gyro_fs, gyro_lpf);
 			} else {
-				LOG_WRN("SET_IMU_CONFIG command received with insufficient data (need 6 bytes, got %d)", msg->length);
+				LOG_WRN("SET_IMU_CONFIG command received with insufficient data (need 8 bytes, got %d)", msg->length);
 				return -EINVAL;
 			}
 			break;
