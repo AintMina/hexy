@@ -26,7 +26,7 @@
 /* Robot log data structure - for logging ADC timestamp, ADC values, and servo angles */
 struct robot_log_data_t {
 	uint32_t timestamp_ms;  /* ADC timestamp in milliseconds */
-	int16_t adc_values[NUM_ADC_CHANNELS];  /* Raw ADC values (18 channels) */
+	float adc_values[NUM_ADC_CHANNELS];  /* ADC values in radians (18 channels) */
 	float servo_angles[NUM_SERVO_CHANNELS];  /* Servo angles in radians (18 channels) */
 };
 
@@ -244,13 +244,13 @@ int robot_data_set_robot_delta_position_full(const float delta_position[6]);
 /**
  * @brief Set ADC log timestamp and ADC values
  * 
- * Thread-safe write of ADC timestamp and raw ADC values to the log structure.
+ * Thread-safe write of ADC timestamp and ADC values (in radians) to the log structure.
  * 
  * @param timestamp_ms ADC timestamp in milliseconds
- * @param adc_values Array of raw ADC values (must be NUM_ADC_CHANNELS in size)
+ * @param adc_values Array of ADC values in radians (must be NUM_ADC_CHANNELS in size)
  * @return 0 on success, negative error code on failure
  */
-int robot_data_set_adc_log_timestamp_and_values(uint32_t timestamp_ms, const int16_t adc_values[NUM_ADC_CHANNELS]);
+int robot_data_set_adc_log_timestamp_and_values(uint32_t timestamp_ms, const float adc_values[NUM_ADC_CHANNELS]);
 
 /**
  * @brief Set ADC log servo angles

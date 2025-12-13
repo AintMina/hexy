@@ -6,6 +6,7 @@
 #include "shared_data.h"
 #include "robot_data.h"
 #include "dma_logger.h"
+#include "usb.h"
 
 
 #include <errno.h>
@@ -823,6 +824,67 @@ int command_handler_process(struct command_message_t *msg) {
 					dma_logger_enable();
 					LOG_INF("ENABLE_DATA_LOG: DMA logging enabled (toggle)");
 				}
+			}
+			break;
+		}
+
+		case READ_DATA_LOG: {
+			/* READ_DATA_LOG command: Read a log entry from DMA buffer
+			 * Format: data[0-3] = index (uint32_t, little-endian)
+			 * Response: data[0-3] = index, data[4-115] = complete robot_log_data_t (112 bytes)
+			 * If index is out of range, return index = 0xFFFFFFFF
+			 */
+			if (msg->length >= 4) {
+				uint32_t index;
+				struct robot_log_data_t log_data;
+				int ret;
+
+				/* Extract index from data (little-endian uint32_t) */
+				index = 0;
+				index |= ((uint32_t)msg->data[0]) << 0;
+				index |= ((uint32_t)msg->data[1]) << 8;
+				index |= ((uint32_t)msg->data[2]) << 16;
+				index |= ((uint32_t)msg->data[3]) << 24;
+
+				/* Get log entry from DMA buffer */
+				ret = dma_logger_get_entry(index, &log_data);
+				if (ret != 0) {
+					/* Index out of range - return error response */
+					struct usb_output_message usb_output_msg;
+					uint8_t response_data[4];
+					uint32_t error_index = 0xFFFFFFFF;
+
+					memcpy(&response_data[0], &error_index, sizeof(uint32_t));
+					command_create_message(&usb_output_msg.cmd_msg, 4, READ_DATA_LOG, response_data);
+					zbus_chan_pub(&usb_output_chan, &usb_output_msg, K_NO_WAIT);
+
+					LOG_WRN("READ_DATA_LOG: Index %u out of range", index);
+					return ret;
+				}
+
+				/* Prepare response data: index (4 bytes) + complete robot_log_data_t (148 bytes) = 152 bytes */
+				/* robot_log_data_t: timestamp (4) + adc_values[18] (72 bytes, float) + servo_angles[18] (72 bytes, float) = 148 bytes */
+				struct usb_output_message usb_output_msg;
+				uint8_t response_data[152];
+
+				/* Pack index */
+				memcpy(&response_data[0], &index, sizeof(uint32_t));
+
+				/* Pack robot_log_data_t structure */
+				memcpy(&response_data[4], &log_data.timestamp_ms, sizeof(uint32_t));
+				/* ADC values are now floats (radians) - 18 * 4 = 72 bytes */
+				memcpy(&response_data[8], log_data.adc_values, sizeof(log_data.adc_values));
+				/* Servo angles are floats (radians) - 18 * 4 = 72 bytes */
+				memcpy(&response_data[80], log_data.servo_angles, sizeof(log_data.servo_angles));
+
+				/* Create and send response message */
+				command_create_message(&usb_output_msg.cmd_msg, sizeof(response_data), READ_DATA_LOG, response_data);
+				zbus_chan_pub(&usb_output_chan, &usb_output_msg, K_NO_WAIT);
+
+				LOG_DBG("READ_DATA_LOG: Read entry at index %u", index);
+			} else {
+				LOG_WRN("READ_DATA_LOG command received with insufficient data (need 4 bytes, got %d)", msg->length);
+				return -EINVAL;
 			}
 			break;
 		}

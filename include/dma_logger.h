@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "robot_data.h"
 
 /**
  * @file dma_logger.h
@@ -78,6 +79,29 @@ uint32_t dma_logger_get_position(void);
  * @return Maximum number of entries
  */
 uint32_t dma_logger_get_max_entries(void);
+
+/**
+ * @brief Get a specific log entry from the buffer
+ * 
+ * Reads a log entry at the specified index from the reserved memory buffer.
+ * 
+ * @param index Index of the entry to read (0 to position-1)
+ * @param log_data Output pointer to store the log data
+ * @return 0 on success, negative error code on failure (e.g., -EINVAL if index out of range)
+ */
+int dma_logger_get_entry(uint32_t index, struct robot_log_data_t *log_data);
+
+/**
+ * @brief Get current logging status
+ * 
+ * Returns the current state of the logging system.
+ * 
+ * @param position Output pointer to store current position (number of entries written)
+ * @param max_entries Output pointer to store maximum number of entries
+ * @param enabled Output pointer to store enabled state
+ * @return 0 on success, negative error code on failure
+ */
+int dma_logger_get_status(uint32_t *position, uint32_t *max_entries, bool *enabled);
 
 #endif /* DMA_LOGGER_H */
 

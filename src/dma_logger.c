@@ -276,3 +276,55 @@ uint32_t dma_logger_get_max_entries(void)
 	return MAX_ENTRIES;
 }
 
+int dma_logger_get_entry(uint32_t index, struct robot_log_data_t *log_data)
+{
+	uint32_t position;
+
+	if (!initialized) {
+		return -EINVAL;
+	}
+
+	if (log_data == NULL) {
+		return -EINVAL;
+	}
+
+	/* Get current position */
+	k_mutex_lock(&state_mutex, K_FOREVER);
+	position = current_position;
+	k_mutex_unlock(&state_mutex);
+
+	/* Check if index is valid */
+	if (index >= position) {
+		LOG_ERR("Log entry index %u out of range (max: %u)", index, position);
+		return -EINVAL;
+	}
+
+	/* Calculate source address in reserved memory */
+	uint32_t src_addr = RESERVED_MEMORY_ADDR + (index * ROBOT_LOG_DATA_SIZE);
+
+	/* Copy data from reserved memory buffer */
+	memcpy(log_data, (void *)src_addr, ROBOT_LOG_DATA_SIZE);
+
+	return 0;
+}
+
+int dma_logger_get_status(uint32_t *position, uint32_t *max_entries, bool *enabled)
+{
+	if (!initialized) {
+		return -EINVAL;
+	}
+
+	if (position == NULL || max_entries == NULL || enabled == NULL) {
+		return -EINVAL;
+	}
+
+	k_mutex_lock(&state_mutex, K_FOREVER);
+	*position = current_position;
+	*enabled = logging_enabled;
+	k_mutex_unlock(&state_mutex);
+
+	*max_entries = MAX_ENTRIES;
+
+	return 0;
+}
+

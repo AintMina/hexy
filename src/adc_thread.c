@@ -164,8 +164,27 @@ static void adc_thread_entry(void *p1, void *p2, void *p3) {
 		/* Get timestamp AFTER all ADC readings are complete to reflect actual measurement time */
 		uint32_t timestamp = k_uptime_get_32();
 
-		/* Write ADC timestamp and values to log struct in robot_data */
-		int ret = robot_data_set_adc_log_timestamp_and_values(timestamp, adc_values);
+		/* Convert ADC values to radians for logging */
+		float adc_values_rad[NUM_ADC_CHANNELS];
+		if (angle_conversion_enabled) {
+			for (uint8_t i = 0; i < NUM_ADC_CHANNELS; i++) {
+				/* Linear conversion: angle = (adc_value - adc_zero) / adc_scale */
+				if (adc_scale[i] != 0.0f) {
+					adc_values_rad[i] = ((float)adc_values[i] - (float)adc_zero[i]) / adc_scale[i];
+				} else {
+					/* Avoid division by zero - set angle to zero */
+					adc_values_rad[i] = 0.0f;
+				}
+			}
+		} else {
+			/* Angle conversion disabled - use raw ADC values as floats */
+			for (uint8_t i = 0; i < NUM_ADC_CHANNELS; i++) {
+				adc_values_rad[i] = (float)adc_values[i];
+			}
+		}
+
+		/* Write ADC timestamp and values (in radians) to log struct in robot_data */
+		int ret = robot_data_set_adc_log_timestamp_and_values(timestamp, adc_values_rad);
 		if (ret != 0) {
 			LOG_ERR("Failed to set ADC log data: %d", ret);
 		}

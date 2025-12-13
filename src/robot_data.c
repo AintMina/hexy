@@ -423,7 +423,7 @@ int robot_data_set_robot_delta_position_full(const float delta_position[6]) {
 
 /* ADC log data accessors */
 
-int robot_data_set_adc_log_timestamp_and_values(uint32_t timestamp_ms, const int16_t adc_values[NUM_ADC_CHANNELS]) {
+int robot_data_set_adc_log_timestamp_and_values(uint32_t timestamp_ms, const float adc_values[NUM_ADC_CHANNELS]) {
 	if (!initialized) {
 		LOG_ERR("Robot data module not initialized");
 		return -EINVAL;
