@@ -10,7 +10,6 @@ LOG_MODULE_REGISTER(robot_data, LOG_LEVEL_INF);
 
 /* Robot data structure - runtime state only, NOT stored in NVM */
 struct robot_data_t {
-	float servo_angles[NUM_SERVO_CHANNELS];  /* Servo angles in radians */
 	float servo_offsets[NUM_SERVO_CHANNELS];  /* Per-servo angle offsets in radians */
 	float leg_positions[NUM_LEGS][NUM_DIMENSIONS];
 	float robot_delta_position[NUM_DIMENSIONS*2]; /* Acceleration and rotation */
@@ -61,9 +60,9 @@ int robot_data_get_all_servo_angles(float angles[NUM_SERVO_CHANNELS]) {
 		return -EINVAL;
 	}
 
-	k_mutex_lock(&robot_data_mutex, K_FOREVER);
-	memcpy(angles, robot_data.servo_angles, sizeof(robot_data.servo_angles));
-	k_mutex_unlock(&robot_data_mutex);
+	k_mutex_lock(&robot_log_data_mutex, K_FOREVER);
+	memcpy(angles, robot_log_data.servo_angles, sizeof(robot_log_data.servo_angles));
+	k_mutex_unlock(&robot_log_data_mutex);
 
 	return 0;
 }
@@ -77,9 +76,9 @@ int robot_data_set_all_servo_angles(const float angles[NUM_SERVO_CHANNELS]) {
 		return -EINVAL;
 	}
 
-	k_mutex_lock(&robot_data_mutex, K_FOREVER);
-	memcpy(robot_data.servo_angles, angles, sizeof(robot_data.servo_angles));
-	k_mutex_unlock(&robot_data_mutex);
+	k_mutex_lock(&robot_log_data_mutex, K_FOREVER);
+	memcpy(robot_log_data.servo_angles, angles, sizeof(robot_log_data.servo_angles));
+	k_mutex_unlock(&robot_log_data_mutex);
 
 	return 0;
 }
@@ -100,11 +99,11 @@ int robot_data_set_leg_servo_angles(uint8_t leg_num, const float angles[3]) {
 	/* Each leg has 3 servos: leg 0 = servos 0-2, leg 1 = servos 3-5, etc. */
 	uint8_t base_channel = leg_num * 3;
 
-	k_mutex_lock(&robot_data_mutex, K_FOREVER);
-	robot_data.servo_angles[base_channel + 0] = angles[0];
-	robot_data.servo_angles[base_channel + 1] = angles[1];
-	robot_data.servo_angles[base_channel + 2] = angles[2];
-	k_mutex_unlock(&robot_data_mutex);
+	k_mutex_lock(&robot_log_data_mutex, K_FOREVER);
+	robot_log_data.servo_angles[base_channel + 0] = angles[0];
+	robot_log_data.servo_angles[base_channel + 1] = angles[1];
+	robot_log_data.servo_angles[base_channel + 2] = angles[2];
+	k_mutex_unlock(&robot_log_data_mutex);
 
 	return 0;
 }
@@ -245,10 +244,10 @@ int robot_data_get_effective_servo_angle(uint8_t channel, float *effective_angle
 		return -EINVAL;
 	}
 
-	/* Get angle from robot_data */
-	k_mutex_lock(&robot_data_mutex, K_FOREVER);
-	angle = robot_data.servo_angles[channel];
-	k_mutex_unlock(&robot_data_mutex);
+	/* Get angle from robot_log_data */
+	k_mutex_lock(&robot_log_data_mutex, K_FOREVER);
+	angle = robot_log_data.servo_angles[channel];
+	k_mutex_unlock(&robot_log_data_mutex);
 
 	k_mutex_lock(&robot_data_mutex, K_FOREVER);
 	offset = robot_data.servo_offsets[channel];
