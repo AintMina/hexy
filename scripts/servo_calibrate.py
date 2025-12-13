@@ -47,6 +47,8 @@ SET_ADC_USB_LOG_COMMAND = _constants['commands']['SET_ADC_USB_LOG']
 SET_ADC_ANGLE_CONVERSION_COMMAND = _constants['commands']['SET_ADC_ANGLE_CONVERSION']
 SET_ADC_CALIBRATION_COMMAND = _constants['commands']['SET_ADC_CALIBRATION']
 ENABLE_SERVO_CONTROLLER_COMMAND = _constants['commands']['ENABLE_SERVO_CONTROLLER']
+SAVE_SERVO_SETTINGS_COMMAND = _constants['commands']['SAVE_SERVO_SETTINGS']
+REBOOT_DEVICE_COMMAND = _constants['commands']['REBOOT_DEVICE']
 
 NUM_SERVO_CHANNELS = 18
 
@@ -153,6 +155,26 @@ def create_set_adc_calibration_message(channel, adc_zero, adc_scale):
     message = struct.pack('B B B B', PREFIX, length, ID, SET_ADC_CALIBRATION_COMMAND)
     message += bytes(data_bytes)
     message += struct.pack('B', crc)
+    
+    return message
+
+def create_save_servo_settings_message():
+    """Create a SAVE_SERVO_SETTINGS command message"""
+    length = 0
+    data_bytes = []
+    
+    crc = calculate_crc(PREFIX, length, ID, SAVE_SERVO_SETTINGS_COMMAND, data_bytes)
+    message = struct.pack('B B B B B', PREFIX, length, ID, SAVE_SERVO_SETTINGS_COMMAND, crc)
+    
+    return message
+
+def create_reboot_device_message():
+    """Create a REBOOT_DEVICE command message"""
+    length = 0
+    data_bytes = []
+    
+    crc = calculate_crc(PREFIX, length, ID, REBOOT_DEVICE_COMMAND, data_bytes)
+    message = struct.pack('B B B B B', PREFIX, length, ID, REBOOT_DEVICE_COMMAND, crc)
     
     return message
 
@@ -634,7 +656,21 @@ def main():
                     print(f"  Channel {ch}: adc_zero={result['adc_zero']}, adc_scale={result['adc_scale']:.3f}")
                 
                 print("\nCalibration values sent to device")
-                print("Use SAVE_SERVO_SETTINGS command to save to flash")
+                
+                # Save settings to flash
+                print("Saving settings to flash...")
+                message = create_save_servo_settings_message()
+                ser.write(message)
+                time.sleep(0.5)  # Give device time to save to flash
+                print("✓ Settings saved to flash")
+                
+                # Reboot device
+                print("Rebooting device...")
+                message = create_reboot_device_message()
+                ser.write(message)
+                ser.flush()  # Ensure message is sent before device reboots
+                time.sleep(0.2)  # Give device time to process reboot command
+                print("✓ Reboot command sent")
             
     except serial.SerialException as e:
         print(f"Serial port error: {e}")
