@@ -163,8 +163,9 @@ int kinematics_calculate_coxa_angle(uint8_t leg_num, float *angle) {
 	float rel_y = leg_position[1] - (float)leg_config->y;
 
 	/* Calculate coxa angle using atan2 (relative to leg base) */
+	/* Subtract leg rotation offset so coxa angle is relative to leg orientation */
 	float result = atan2f(rel_y, rel_x);
-	*angle = result;
+	*angle = result - leg_config->rotation;
 
 	return 0;
 }
@@ -236,22 +237,25 @@ int kinematics_calculate_leg_position_from_angles(uint8_t leg_num,
 	 * 2. Rotate by coxa_angle in XY plane and move forward by coxa_length
 	 * 3. Rotate by femur_angle and move forward by femur_length
 	 * 4. Rotate by tibia_angle and move forward by tibia_length
+	 * 
+	 * Note: coxa_angle is relative to leg rotation, so add leg rotation for global coordinates
 	 */
+	float coxa_angle_global = coxa_angle + leg_config->rotation;
 
 	/* Calculate position after coxa joint (in XY plane) */
-	float coxa_x = (float)leg_config->coxa_length * cosf(coxa_angle);
-	float coxa_y = (float)leg_config->coxa_length * sinf(coxa_angle);
+	float coxa_x = (float)leg_config->coxa_length * cosf(coxa_angle_global);
+	float coxa_y = (float)leg_config->coxa_length * sinf(coxa_angle_global);
 
 	/* Calculate position after femur joint (relative to coxa end) */
 	/* The femur rotates in the plane defined by the coxa direction and Z axis */
-	float femur_x = (float)leg_config->femur_length * cosf(femur_angle) * cosf(coxa_angle);
-	float femur_y = (float)leg_config->femur_length * cosf(femur_angle) * sinf(coxa_angle);
+	float femur_x = (float)leg_config->femur_length * cosf(femur_angle) * cosf(coxa_angle_global);
+	float femur_y = (float)leg_config->femur_length * cosf(femur_angle) * sinf(coxa_angle_global);
 	float femur_z = (float)leg_config->femur_length * sinf(femur_angle);
 
 	/* Calculate position after tibia joint (relative to femur end) */
 	/* The tibia continues in the same plane as the femur */
-	float tibia_x = (float)leg_config->tibia_length * cosf(femur_angle + tibia_angle) * cosf(coxa_angle);
-	float tibia_y = (float)leg_config->tibia_length * cosf(femur_angle + tibia_angle) * sinf(coxa_angle);
+	float tibia_x = (float)leg_config->tibia_length * cosf(femur_angle + tibia_angle) * cosf(coxa_angle_global);
+	float tibia_y = (float)leg_config->tibia_length * cosf(femur_angle + tibia_angle) * sinf(coxa_angle_global);
 	float tibia_z = (float)leg_config->tibia_length * sinf(femur_angle + tibia_angle);
 
 	/* Sum all components to get final end-effector position */

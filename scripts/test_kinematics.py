@@ -427,7 +427,7 @@ def forward_kinematics(leg_num, coxa_angle, femur_angle, tibia_angle):
     
     Args:
         leg_num: Leg number (0-5)
-        coxa_angle: Coxa angle in radians
+        coxa_angle: Coxa angle in radians (relative to leg rotation offset)
         femur_angle: Femur angle in radians
         tibia_angle: Tibia angle in radians
     
@@ -441,25 +441,29 @@ def forward_kinematics(leg_num, coxa_angle, femur_angle, tibia_angle):
     
     config = LEG_CONFIGS[leg_num]
     base_x, base_y, base_z = config[0], config[1], config[2]
+    rotation = config[3]  # Leg rotation offset
     coxa_length, femur_length, tibia_length = config[4], config[5], config[6]
     
     # Coxa joint is at base position
     coxa_pos = np.array([base_x, base_y, base_z])
     
+    # Note: coxa_angle is relative to leg rotation, so add leg rotation for global coordinates
+    coxa_angle_global = coxa_angle + rotation
+    
     # Calculate position after coxa joint (in XY plane)
-    coxa_x = coxa_length * np.cos(coxa_angle)
-    coxa_y = coxa_length * np.sin(coxa_angle)
+    coxa_x = coxa_length * np.cos(coxa_angle_global)
+    coxa_y = coxa_length * np.sin(coxa_angle_global)
     coxa_end = coxa_pos + np.array([coxa_x, coxa_y, 0.0])
     
     # Calculate position after femur joint (relative to coxa end)
-    femur_x = femur_length * np.cos(femur_angle) * np.cos(coxa_angle)
-    femur_y = femur_length * np.cos(femur_angle) * np.sin(coxa_angle)
+    femur_x = femur_length * np.cos(femur_angle) * np.cos(coxa_angle_global)
+    femur_y = femur_length * np.cos(femur_angle) * np.sin(coxa_angle_global)
     femur_z = femur_length * np.sin(femur_angle)
     femur_end = coxa_end + np.array([femur_x, femur_y, femur_z])
     
     # Calculate position after tibia joint (relative to femur end)
-    tibia_x = tibia_length * np.cos(femur_angle + tibia_angle) * np.cos(coxa_angle)
-    tibia_y = tibia_length * np.cos(femur_angle + tibia_angle) * np.sin(coxa_angle)
+    tibia_x = tibia_length * np.cos(femur_angle + tibia_angle) * np.cos(coxa_angle_global)
+    tibia_y = tibia_length * np.cos(femur_angle + tibia_angle) * np.sin(coxa_angle_global)
     tibia_z = tibia_length * np.sin(femur_angle + tibia_angle)
     end_effector_pos = femur_end + np.array([tibia_x, tibia_y, tibia_z])
     
