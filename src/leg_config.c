@@ -20,7 +20,7 @@ static const uint16_t TIBIA_LENGTH = 200;
 
 /* x, y, z (mm), rotation (rad), coxa_length, femur_length, tibia_length (mm), servo_coxa, servo_femur, servo_tibia, servo_coxa_inverted, servo_femur_inverted, servo_tibia_inverted */
 static const struct leg_config_t leg_configs[NUM_LEGS] = {
-	{ -X_1, Y_1, 0.0f, 2.0f * M_PI / 3.0f, COXA_LENGTH, FEMUR_LENGTH, TIBIA_LENGTH, 0, 1, 2, true, false, false },
+	{ -X_1, Y_1, 0.0f, 2.0f * M_PI / 3.0f, COXA_LENGTH, FEMUR_LENGTH, TIBIA_LENGTH, 0, 1, 2, false, false, false },
 	{ -X_2, 0.0f, 0.0f, M_PI, COXA_LENGTH, FEMUR_LENGTH, TIBIA_LENGTH, 3, 4, 5, false, false, false },
 	{ -X_1, -Y_1, 0.0f, 4.0f * M_PI / 3.0f, COXA_LENGTH, FEMUR_LENGTH, TIBIA_LENGTH, 6, 7, 8, false, false, false },
 	{ X_1, -Y_1, 0.0f, 5.0f * M_PI / 3.0f, COXA_LENGTH, FEMUR_LENGTH, TIBIA_LENGTH, 9, 10, 11, false, false, false },

@@ -727,6 +727,44 @@ def collect_leg_data(leg_num, square_points, ser, delay=2.0, verbose=False):
     
     return all_joint_positions
 
+def move_to_starting_position(leg_num, starting_point, ser, delay=3.0, verbose=False):
+    """
+    Move leg to starting position before beginning data collection
+    
+    Args:
+        leg_num: Leg number (0-5)
+        starting_point: [x, y, z] starting position
+        ser: Serial port object
+        delay: Delay to wait for movement to complete in seconds
+        verbose: Show detailed info
+    """
+    if verbose:
+        print(f"\nMoving leg {leg_num + 1} to starting position: [{starting_point[0]:.2f}, {starting_point[1]:.2f}, {starting_point[2]:.2f}]")
+    else:
+        print(f"\nMoving leg {leg_num + 1} to starting position...")
+    
+    # Send leg position command
+    try:
+        message = create_leg_xyz_message(leg_num, starting_point[0], starting_point[1], starting_point[2])
+        ser.write(message)
+        ser.flush()
+    except (OSError, serial.SerialException) as e:
+        print(f"Error sending LEG_{leg_num+1}_XYZ command to starting position: {e}")
+        return False
+    
+    if verbose:
+        print(f"  Sent LEG_{leg_num+1}_XYZ command to starting position")
+    
+    # Wait for movement to complete
+    if verbose:
+        print(f"  Waiting {delay} seconds for movement to complete...")
+    time.sleep(delay)
+    
+    if verbose:
+        print("  Starting position reached")
+    
+    return True
+
 def animate_leg(leg_num, square_points, ser, delay=2.0, verbose=False, save_path=None, playback_speed=0.1):
     """
     Animate leg movement through square path
@@ -741,6 +779,12 @@ def animate_leg(leg_num, square_points, ser, delay=2.0, verbose=False, save_path
         playback_speed: Delay between animation frames in seconds (default: 0.1)
     """
     config = LEG_CONFIGS[leg_num]
+    
+    # Move to starting position (first point of square path) before data collection
+    if len(square_points) > 0:
+        starting_point = square_points[0]
+        if not move_to_starting_position(leg_num, starting_point, ser, delay=max(delay * 1.5, 3.0), verbose=verbose):
+            print("Warning: Failed to move to starting position, continuing anyway...")
     
     print("\nCollecting data from robot...")
     # First, collect all data
