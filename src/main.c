@@ -36,10 +36,12 @@ LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 #include "imu_thread.h"
 #include "servo_controller.h"
 #include "kinematics_thread.h"
+#include "gait_thread.h"
 #include "zbus_message.h"
 #include "device_settings.h"
 #include "robot_data.h"
 #include "dma_logger.h"
+#include "gait.h"
 
 
 #include <zephyr/zbus/zbus.h>
@@ -119,6 +121,29 @@ int main(void) {
 			LOG_ERR("Failed to enable kinematics thread: %d", ret);
 		} else {
 			LOG_INF("Kinematics thread enabled");
+		}
+	}
+
+	/* Initialize gait thread module */
+	ret = gait_thread_init();
+	if (ret != 0) {
+		LOG_ERR("Failed to initialize gait thread: %d", ret);
+		/* Continue anyway - gait thread is not critical */
+	} else {
+		LOG_INF("Gait thread module initialized");
+		
+		/* Load default gait from device_settings */
+		uint8_t default_gait;
+		ret = device_settings_get_default_gait(&default_gait);
+		if (ret == 0) {
+			ret = robot_data_set_gait_selection((enum gait_type_e)default_gait);
+			if (ret == 0) {
+				LOG_INF("Default gait loaded: %d", default_gait);
+			} else {
+				LOG_WRN("Failed to set default gait: %d", ret);
+			}
+		} else {
+			LOG_WRN("Failed to get default gait from settings: %d", ret);
 		}
 	}
 

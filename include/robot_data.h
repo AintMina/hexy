@@ -6,6 +6,7 @@
 
 #include "servo_controller.h"
 #include "adc_thread.h"
+#include "gait.h"
 
 /**
  * @file robot_data.h
@@ -312,6 +313,241 @@ int robot_data_set_imu_gyro(uint32_t timestamp_ms, const int16_t gyro[3]);
  * @return 0 on success, negative error code on failure
  */
 int robot_data_get_imu_data(struct imu_data_t *imu_data_out);
+
+/* Gait-related data accessors */
+
+/**
+ * @brief Get velocity
+ * 
+ * Thread-safe read of current velocity (X, Y).
+ * 
+ * @param velocity Output pointer to store velocity
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_get_velocity(struct velocity_t *velocity);
+
+/**
+ * @brief Set velocity
+ * 
+ * Thread-safe write of velocity (X, Y).
+ * 
+ * @param velocity Input pointer to velocity structure
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_set_velocity(const struct velocity_t *velocity);
+
+/**
+ * @brief Get acceleration
+ * 
+ * Thread-safe read of current acceleration (X, Y).
+ * 
+ * @param acceleration Output array to store 2 floats (X, Y)
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_get_acceleration(float acceleration[2]);
+
+/**
+ * @brief Set acceleration
+ * 
+ * Thread-safe write of acceleration (X, Y).
+ * 
+ * @param acceleration Input array of 2 floats (X, Y)
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_set_acceleration(const float acceleration[2]);
+
+/**
+ * @brief Add to acceleration
+ * 
+ * Thread-safe addition to acceleration (X, Y). Used by MOVE commands
+ * to accumulate acceleration values.
+ * 
+ * @param acceleration Input array of 2 floats (X, Y) to add
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_add_acceleration(const float acceleration[2]);
+
+/**
+ * @brief Get gait timestep
+ * 
+ * Thread-safe read of gait update period in milliseconds.
+ * 
+ * @param timestep_ms Output pointer to store timestep in milliseconds
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_get_gait_timestep(uint32_t *timestep_ms);
+
+/**
+ * @brief Set gait timestep
+ * 
+ * Thread-safe write of gait update period in milliseconds.
+ * 
+ * @param timestep_ms Timestep in milliseconds
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_set_gait_timestep(uint32_t timestep_ms);
+
+/**
+ * @brief Get gait selection
+ * 
+ * Thread-safe read of currently selected gait type.
+ * 
+ * @param gait Output pointer to store gait type
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_get_gait_selection(enum gait_type_e *gait);
+
+/**
+ * @brief Set gait selection
+ * 
+ * Thread-safe write of gait type.
+ * 
+ * @param gait Gait type (GAIT_TRIPOD, GAIT_WAVE, or GAIT_RIPPLE)
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_set_gait_selection(enum gait_type_e gait);
+
+/**
+ * @brief Get gait time
+ * 
+ * Thread-safe read of current time in gait cycle (0.0 to 1.0).
+ * 
+ * @param time Output pointer to store gait time
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_get_gait_time(float *time);
+
+/**
+ * @brief Set gait time
+ * 
+ * Thread-safe write of gait cycle time (0.0 to 1.0).
+ * 
+ * @param time Gait cycle time (0.0 to 1.0)
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_set_gait_time(float time);
+
+/**
+ * @brief Get friction
+ * 
+ * Thread-safe read of friction coefficient (0.0 to 1.0).
+ * 
+ * @param friction Output pointer to store friction coefficient
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_get_friction(float *friction);
+
+/**
+ * @brief Set friction
+ * 
+ * Thread-safe write of friction coefficient (>= 0.0).
+ * Friction represents damping: velocity is multiplied by (1 - friction * dt) each cycle.
+ * Higher values provide stronger damping. Typical range: 0.5 to 5.0.
+ * 
+ * @param friction Friction coefficient (>= 0.0)
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_set_friction(float friction);
+
+/**
+ * @brief Get max velocity
+ * 
+ * Thread-safe read of maximum velocity magnitude.
+ * 
+ * @param max_velocity Output pointer to store max velocity
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_get_max_velocity(float *max_velocity);
+
+/**
+ * @brief Set max velocity
+ * 
+ * Thread-safe write of maximum velocity magnitude.
+ * 
+ * @param max_velocity Maximum velocity magnitude (>= 0.0)
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_set_max_velocity(float max_velocity);
+
+/**
+ * @brief Get gait offset for a leg
+ * 
+ * Thread-safe read of gait home/rest position for a specific leg.
+ * 
+ * @param leg_num Leg number (0-5)
+ * @param offset Output array to store 3 floats (X, Y, Z)
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_get_gait_offset(uint8_t leg_num, float offset[3]);
+
+/**
+ * @brief Set gait offset for a leg
+ * 
+ * Thread-safe write of gait home/rest position for a specific leg.
+ * 
+ * @param leg_num Leg number (0-5)
+ * @param offset Input array of 3 floats (X, Y, Z)
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_set_gait_offset(uint8_t leg_num, const float offset[3]);
+
+/**
+ * @brief Get all gait offsets
+ * 
+ * Thread-safe read of all gait home/rest positions.
+ * 
+ * @param offsets Output array to store offsets (must be NUM_LEGS x 3 in size)
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_get_all_gait_offsets(float offsets[NUM_LEGS][3]);
+
+/**
+ * @brief Set all gait offsets
+ * 
+ * Thread-safe write of all gait home/rest positions.
+ * 
+ * @param offsets Input array of offsets (must be NUM_LEGS x 3 in size)
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_set_all_gait_offsets(const float offsets[NUM_LEGS][3]);
+
+/**
+ * @brief Get walk height
+ * 
+ * Thread-safe read of walk height (how low the Bezier curve base is).
+ * 
+ * @return Walk height in mm (>= 0.0) - base Z offset
+ */
+float robot_data_get_walk_height(void);
+
+/**
+ * @brief Set walk height
+ * 
+ * Thread-safe write of walk height (how low the Bezier curve base is).
+ * 
+ * @param walk_height Walk height in mm (>= 0.0) - base Z offset
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_set_walk_height(float walk_height);
+
+/**
+ * @brief Get step height
+ * 
+ * Thread-safe read of step height (how high legs lift during swing phase).
+ * 
+ * @return Step height in mm (>= 0.0)
+ */
+float robot_data_get_step_height(void);
+
+/**
+ * @brief Set step height
+ * 
+ * Thread-safe write of step height (how high legs lift during swing phase).
+ * 
+ * @param step_height Step height in mm (>= 0.0) - Bezier arc height
+ * @return 0 on success, negative error code on failure
+ */
+int robot_data_set_step_height(float step_height);
 
 #endif /* ROBOT_DATA_H */
 

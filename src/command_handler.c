@@ -8,6 +8,8 @@
 #include "robot_data.h"
 #include "dma_logger.h"
 #include "usb.h"
+#include "gait.h"
+#include "gait_thread.h"
 
 
 #include <errno.h>
@@ -121,9 +123,10 @@ int command_handler_process(struct command_message_t *msg) {
 		}
 
 		case MOVE: {
-			/* MOVE command: Set all 6 elements (3 acceleration + 3 rotation)
+			/* MOVE command: Add to acceleration (X, Y) and set rotation
 			 * Format: data contains 6 floats (4 bytes each) = 24 bytes total
 			 * Order: [accel_x, accel_y, accel_z, rot_x, rot_y, rot_z]
+			 * Note: Only accel_x and accel_y are added to acceleration, accel_z and rotation are set directly
 			 */
 			if (msg->length >= (6 * sizeof(float))) {
 				float delta_position[6];
@@ -131,8 +134,16 @@ int command_handler_process(struct command_message_t *msg) {
 				/* Copy float data from command message */
 				memcpy(delta_position, msg->data, 6 * sizeof(float));
 				
-				/* Write to robot data structure */
-				int ret = robot_data_set_robot_delta_position_full(delta_position);
+				/* Add acceleration X and Y to robot_data */
+				float acceleration[2] = {delta_position[0], delta_position[1]};
+				int ret = robot_data_add_acceleration(acceleration);
+				if (ret != 0) {
+					LOG_ERR("Failed to add acceleration: %d", ret);
+					return ret;
+				}
+				
+				/* Set rotation and Z acceleration in robot_delta_position */
+				ret = robot_data_set_robot_delta_position_full(delta_position);
 				if (ret != 0) {
 					LOG_ERR("Failed to set robot delta position: %d", ret);
 					return ret;
@@ -150,7 +161,7 @@ int command_handler_process(struct command_message_t *msg) {
 		}
 
 		case MOVE_X: {
-			/* MOVE_X command: Set acceleration X only
+			/* MOVE_X command: Add to acceleration X
 			 * Format: data contains 1 float (4 bytes)
 			 */
 			if (msg->length >= sizeof(float)) {
@@ -159,25 +170,27 @@ int command_handler_process(struct command_message_t *msg) {
 				/* Copy float data from command message */
 				memcpy(&accel_x, msg->data, sizeof(float));
 				
-				/* Get current values, update X, then set back */
+				/* Add to acceleration X */
+				float acceleration[2] = {accel_x, 0.0f};
+				int ret = robot_data_add_acceleration(acceleration);
+				if (ret != 0) {
+					LOG_ERR("Failed to add acceleration: %d", ret);
+					return ret;
+				}
+				
+				/* Also update robot_delta_position for compatibility */
 				float delta_position[6];
-				int ret = robot_data_get_robot_delta_position_full(delta_position);
+				ret = robot_data_get_robot_delta_position_full(delta_position);
 				if (ret == 0) {
-					/* Update acceleration X */
-					delta_position[0] = accel_x;
-					
-					/* Set back */
+					delta_position[0] += accel_x;
 					ret = robot_data_set_robot_delta_position_full(delta_position);
 					if (ret != 0) {
 						LOG_ERR("Failed to set robot delta position: %d", ret);
 						return ret;
 					}
-					
-					LOG_DBG("MOVE_X command received: accel_x=%.3f", accel_x);
-				} else {
-					LOG_ERR("Failed to get robot delta position: %d", ret);
-					return ret;
 				}
+				
+				LOG_DBG("MOVE_X command received: accel_x=%.3f", accel_x);
 			} else {
 				LOG_WRN("MOVE_X command received with insufficient data (need %d bytes, got %d)",
 					sizeof(float), msg->length);
@@ -187,7 +200,7 @@ int command_handler_process(struct command_message_t *msg) {
 		}
 
 		case MOVE_Y: {
-			/* MOVE_Y command: Set acceleration Y only
+			/* MOVE_Y command: Add to acceleration Y
 			 * Format: data contains 1 float (4 bytes)
 			 */
 			if (msg->length >= sizeof(float)) {
@@ -196,25 +209,27 @@ int command_handler_process(struct command_message_t *msg) {
 				/* Copy float data from command message */
 				memcpy(&accel_y, msg->data, sizeof(float));
 				
-				/* Get current values, update Y, then set back */
+				/* Add to acceleration Y */
+				float acceleration[2] = {0.0f, accel_y};
+				int ret = robot_data_add_acceleration(acceleration);
+				if (ret != 0) {
+					LOG_ERR("Failed to add acceleration: %d", ret);
+					return ret;
+				}
+				
+				/* Also update robot_delta_position for compatibility */
 				float delta_position[6];
-				int ret = robot_data_get_robot_delta_position_full(delta_position);
+				ret = robot_data_get_robot_delta_position_full(delta_position);
 				if (ret == 0) {
-					/* Update acceleration Y */
-					delta_position[1] = accel_y;
-					
-					/* Set back */
+					delta_position[1] += accel_y;
 					ret = robot_data_set_robot_delta_position_full(delta_position);
 					if (ret != 0) {
 						LOG_ERR("Failed to set robot delta position: %d", ret);
 						return ret;
 					}
-					
-					LOG_DBG("MOVE_Y command received: accel_y=%.3f", accel_y);
-				} else {
-					LOG_ERR("Failed to get robot delta position: %d", ret);
-					return ret;
 				}
+				
+				LOG_DBG("MOVE_Y command received: accel_y=%.3f", accel_y);
 			} else {
 				LOG_WRN("MOVE_Y command received with insufficient data (need %d bytes, got %d)",
 					sizeof(float), msg->length);
@@ -1273,6 +1288,247 @@ int command_handler_process(struct command_message_t *msg) {
 			k_msleep(100);
 			/* Reboot using sys_reboot */
 			sys_reboot(SYS_REBOOT_COLD);
+			break;
+		}
+
+		case ENABLE_GAIT: {
+			/* ENABLE_GAIT command: Enable/disable gait thread
+			 * Format: data[0] = enable flag (0 = disable, non-zero = enable)
+			 */
+			if (msg->length >= 1) {
+				uint8_t enable_flag = msg->data[0];
+				
+				if (enable_flag != 0) {
+					int ret = gait_thread_enable();
+					if (ret != 0) {
+						LOG_ERR("Failed to enable gait thread: %d", ret);
+						return ret;
+					}
+					LOG_INF("ENABLE_GAIT: Gait thread enabled");
+				} else {
+					int ret = gait_thread_disable();
+					if (ret != 0) {
+						LOG_ERR("Failed to disable gait thread: %d", ret);
+						return ret;
+					}
+					LOG_INF("ENABLE_GAIT: Gait thread disabled");
+				}
+			} else {
+				/* No data provided - toggle current state */
+				if (gait_thread_is_enabled()) {
+					gait_thread_disable();
+					LOG_INF("ENABLE_GAIT: Gait thread disabled (toggle)");
+				} else {
+					gait_thread_enable();
+					LOG_INF("ENABLE_GAIT: Gait thread enabled (toggle)");
+				}
+			}
+			break;
+		}
+
+		case SET_GAIT: {
+			/* SET_GAIT command: Set gait selection
+			 * Format: data[0] = gait type (0=TRIPOD, 1=WAVE, 2=RIPPLE)
+			 */
+			if (msg->length >= 1) {
+				uint8_t gait_type = msg->data[0];
+				
+				if (gait_type >= NUM_GAITS) {
+					LOG_ERR("Invalid gait type: %d (max: %d)", gait_type, NUM_GAITS - 1);
+					return -EINVAL;
+				}
+				
+				int ret = gait_change((enum gait_type_e)gait_type);
+				if (ret != 0) {
+					LOG_ERR("Failed to change gait: %d", ret);
+					return ret;
+				}
+				
+				LOG_INF("SET_GAIT: Gait set to %d", gait_type);
+			} else {
+				LOG_WRN("SET_GAIT command received with insufficient data (need 1 byte, got %d)", msg->length);
+				return -EINVAL;
+			}
+			break;
+		}
+
+		case SET_GAIT_TIMESTEP: {
+			/* SET_GAIT_TIMESTEP command: Set gait update period
+			 * Format: data contains 1 uint32_t (4 bytes, little-endian)
+			 */
+			if (msg->length >= 4) {
+				uint32_t timestep_ms = 0;
+				timestep_ms |= ((uint32_t)msg->data[0]) << 0;
+				timestep_ms |= ((uint32_t)msg->data[1]) << 8;
+				timestep_ms |= ((uint32_t)msg->data[2]) << 16;
+				timestep_ms |= ((uint32_t)msg->data[3]) << 24;
+				
+				int ret = robot_data_set_gait_timestep(timestep_ms);
+				if (ret != 0) {
+					LOG_ERR("Failed to set gait timestep: %d", ret);
+					return ret;
+				}
+				
+				LOG_INF("SET_GAIT_TIMESTEP: Timestep set to %u ms", timestep_ms);
+			} else {
+				LOG_WRN("SET_GAIT_TIMESTEP command received with insufficient data (need 4 bytes, got %d)", msg->length);
+				return -EINVAL;
+			}
+			break;
+		}
+
+		case SET_VELOCITY: {
+			/* SET_VELOCITY command: Set velocity (X, Y)
+			 * Format: data contains 2 floats (4 bytes each) = 8 bytes total
+			 * Order: [vel_x, vel_y]
+			 */
+			if (msg->length >= (2 * sizeof(float))) {
+				struct velocity_t vel;
+				
+				/* Copy float data from command message */
+				memcpy(&vel.X, &msg->data[0], sizeof(float));
+				memcpy(&vel.Y, &msg->data[4], sizeof(float));
+				
+				int ret = robot_data_set_velocity(&vel);
+				if (ret != 0) {
+					LOG_ERR("Failed to set velocity: %d", ret);
+					return ret;
+				}
+				
+				LOG_DBG("SET_VELOCITY command received: vel=[%.3f, %.3f]", vel.X, vel.Y);
+			} else {
+				LOG_WRN("SET_VELOCITY command received with insufficient data (need %d bytes, got %d)",
+					2 * sizeof(float), msg->length);
+				return -EINVAL;
+			}
+			break;
+		}
+
+		case SET_ACCELERATION: {
+			/* SET_ACCELERATION command: Set acceleration (X, Y)
+			 * Format: data contains 2 floats (4 bytes each) = 8 bytes total
+			 * Order: [accel_x, accel_y]
+			 */
+			if (msg->length >= (2 * sizeof(float))) {
+				float acceleration[2];
+				
+				/* Copy float data from command message */
+				memcpy(&acceleration[0], &msg->data[0], sizeof(float));
+				memcpy(&acceleration[1], &msg->data[4], sizeof(float));
+				
+				int ret = robot_data_set_acceleration(acceleration);
+				if (ret != 0) {
+					LOG_ERR("Failed to set acceleration: %d", ret);
+					return ret;
+				}
+				
+				LOG_DBG("SET_ACCELERATION command received: accel=[%.3f, %.3f]", 
+					acceleration[0], acceleration[1]);
+			} else {
+				LOG_WRN("SET_ACCELERATION command received with insufficient data (need %d bytes, got %d)",
+					2 * sizeof(float), msg->length);
+				return -EINVAL;
+			}
+			break;
+		}
+
+		case SET_MAX_VELOCITY: {
+			/* SET_MAX_VELOCITY command: Set maximum velocity magnitude
+			 * Format: data contains 1 float (4 bytes)
+			 */
+			if (msg->length >= sizeof(float)) {
+				float max_velocity;
+				
+				/* Copy float data from command message */
+				memcpy(&max_velocity, &msg->data[0], sizeof(float));
+				
+				int ret = robot_data_set_max_velocity(max_velocity);
+				if (ret != 0) {
+					LOG_ERR("Failed to set max velocity: %d", ret);
+					return ret;
+				}
+				
+				LOG_INF("SET_MAX_VELOCITY command received: max_velocity=%.3f", max_velocity);
+			} else {
+				LOG_WRN("SET_MAX_VELOCITY command received with insufficient data (need %d bytes, got %d)",
+					sizeof(float), msg->length);
+				return -EINVAL;
+			}
+			break;
+		}
+
+		case SET_FRICTION: {
+			/* SET_FRICTION command: Set friction coefficient
+			 * Format: data contains 1 float (4 bytes)
+			 */
+			if (msg->length >= sizeof(float)) {
+				float friction;
+				
+				/* Copy float data from command message */
+				memcpy(&friction, &msg->data[0], sizeof(float));
+				
+				int ret = robot_data_set_friction(friction);
+				if (ret != 0) {
+					LOG_ERR("Failed to set friction: %d", ret);
+					return ret;
+				}
+				
+				LOG_INF("SET_FRICTION command received: friction=%.3f", friction);
+			} else {
+				LOG_WRN("SET_FRICTION command received with insufficient data (need %d bytes, got %d)",
+					sizeof(float), msg->length);
+				return -EINVAL;
+			}
+			break;
+		}
+
+		case SET_WALK_HEIGHT: {
+			/* SET_WALK_HEIGHT command: Set walk height (how low the Bezier curve base is)
+			 * Format: data contains 1 float (4 bytes) - walk height in mm (base Z offset)
+			 */
+			if (msg->length >= sizeof(float)) {
+				float walk_height;
+				
+				/* Copy float data from command message */
+				memcpy(&walk_height, &msg->data[0], sizeof(float));
+				
+				int ret = robot_data_set_walk_height(walk_height);
+				if (ret != 0) {
+					LOG_ERR("Failed to set walk height: %d", ret);
+					return ret;
+				}
+				
+				LOG_INF("SET_WALK_HEIGHT command received: walk_height=%.3f mm", walk_height);
+			} else {
+				LOG_WRN("SET_WALK_HEIGHT command received with insufficient data (need %d bytes, got %d)",
+					sizeof(float), msg->length);
+				return -EINVAL;
+			}
+			break;
+		}
+
+		case SET_STEP_HEIGHT: {
+			/* SET_STEP_HEIGHT command: Set step height (how high legs lift during swing)
+			 * Format: data contains 1 float (4 bytes) - step height in mm (Bezier arc height)
+			 */
+			if (msg->length >= sizeof(float)) {
+				float step_height;
+				
+				/* Copy float data from command message */
+				memcpy(&step_height, &msg->data[0], sizeof(float));
+				
+				int ret = robot_data_set_step_height(step_height);
+				if (ret != 0) {
+					LOG_ERR("Failed to set step height: %d", ret);
+					return ret;
+				}
+				
+				LOG_INF("SET_STEP_HEIGHT command received: step_height=%.3f mm", step_height);
+			} else {
+				LOG_WRN("SET_STEP_HEIGHT command received with insufficient data (need %d bytes, got %d)",
+					sizeof(float), msg->length);
+				return -EINVAL;
+			}
 			break;
 		}
 

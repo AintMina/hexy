@@ -328,6 +328,28 @@ int device_settings_get_imu_gyro_lpf(uint8_t *lpf);
  */
 int device_settings_set_imu_gyro_lpf(uint8_t lpf);
 
+/* Gait configuration accessors */
+
+/**
+ * @brief Get default gait type
+ * 
+ * Thread-safe read of default gait type.
+ * 
+ * @param gait Output pointer to store gait type (GAIT_TRIPOD, GAIT_WAVE, or GAIT_RIPPLE)
+ * @return 0 on success, negative error code on failure
+ */
+int device_settings_get_default_gait(uint8_t *gait);
+
+/**
+ * @brief Set default gait type
+ * 
+ * Thread-safe write of default gait type.
+ * 
+ * @param gait Gait type (GAIT_TRIPOD, GAIT_WAVE, or GAIT_RIPPLE)
+ * @return 0 on success, negative error code on failure
+ */
+int device_settings_set_default_gait(uint8_t gait);
+
 /* Storage functions */
 
 /**

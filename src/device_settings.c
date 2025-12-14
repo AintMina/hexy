@@ -1,4 +1,5 @@
 #include "device_settings.h"
+#include "gait.h"
 
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
@@ -29,6 +30,8 @@ struct device_settings_t {
 	uint8_t imu_gyro_odr;         /* Gyroscope ODR (0x3-0xF, see GYRO_CONFIG0_GYRO_ODR_*) */
 	uint8_t imu_gyro_fs;          /* Gyroscope full scale (0-8, see GYRO_CONFIG0_GYRO_UI_FS_SEL_*) */
 	uint8_t imu_gyro_lpf;         /* Gyroscope low-pass filter (0-7, see GYRO_CONFIG1_GYRO_UI_FILT_BW_*) */
+	/* Gait configuration */
+	uint8_t default_gait;  /* Default gait type (GAIT_TRIPOD, GAIT_WAVE, or GAIT_RIPPLE) */
 };
 
 /* Static instance */
@@ -43,7 +46,7 @@ static bool initialized = false;
 
 /* Flash storage definitions */
 #define STORAGE_MAGIC 0x53484152  /* "SHAR" */
-#define STORAGE_VERSION 10  /* Version 10: Added IMU low-pass filter (LPF) configuration */
+#define STORAGE_VERSION 11  /* Version 11: Added default gait configuration */
 #define STORAGE_OFFSET 0  /* Store at beginning of settings partition */
 
 /* Storage header structure */
@@ -99,6 +102,7 @@ int device_settings_init_defaults(void) {
 	device_settings.imu_gyro_odr = 0x9;       /* 0x9 = 100 Hz */
 	device_settings.imu_gyro_fs = 0x0;        /* FS 0x0 = 2000dps */
 	device_settings.imu_gyro_lpf = 4;         /* LPF 4 = moderate filtering */
+	device_settings.default_gait = GAIT_TRIPOD;  /* Default to tripod gait */
 	k_mutex_unlock(&servo_config_mutex);
 
 	LOG_INF("Shared data defaults initialized");
@@ -601,6 +605,35 @@ int device_settings_set_imu_gyro_lpf(uint8_t lpf) {
 
 	k_mutex_lock(&servo_config_mutex, K_FOREVER);
 	device_settings.imu_gyro_lpf = lpf;
+	k_mutex_unlock(&servo_config_mutex);
+	return 0;
+}
+
+/* Gait configuration accessors */
+
+int device_settings_get_default_gait(uint8_t *gait) {
+	if (!initialized || gait == NULL) {
+		return -EINVAL;
+	}
+
+	k_mutex_lock(&servo_config_mutex, K_FOREVER);
+	*gait = device_settings.default_gait;
+	k_mutex_unlock(&servo_config_mutex);
+	return 0;
+}
+
+int device_settings_set_default_gait(uint8_t gait) {
+	if (!initialized) {
+		return -EINVAL;
+	}
+
+	if (gait >= NUM_GAITS) {
+		LOG_ERR("Invalid gait type: %d (max: %d)", gait, NUM_GAITS - 1);
+		return -EINVAL;
+	}
+
+	k_mutex_lock(&servo_config_mutex, K_FOREVER);
+	device_settings.default_gait = gait;
 	k_mutex_unlock(&servo_config_mutex);
 	return 0;
 }
