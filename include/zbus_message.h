@@ -113,6 +113,11 @@ struct servo_update_message {
 	uint32_t servo_mask;  /* Bitmask: bit N set = servo N needs update (0-17) */
 };
 
+/* Kinematics update notification message - indicates which legs need IK calculation */
+struct kinematics_update_message {
+	uint32_t leg_mask;  /* Bitmask: bit N set = leg N needs IK calculation (0-5) */
+};
+
 /* ZBUS channel declarations */
 /* Channel definitions are in src/zbus_message.c */
 ZBUS_CHAN_DECLARE(
@@ -133,6 +138,7 @@ ZBUS_CHAN_DECLARE(
 	ENABLE_SERVO_CONTROLLER_chan,
 	set_joints_chan,
 	servo_update_chan,
+	kinematics_update_chan,
 	adc_data_chan,
 	usb_output_chan
 );

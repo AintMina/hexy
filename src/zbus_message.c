@@ -166,6 +166,15 @@ ZBUS_CHAN_DEFINE(
 );
 
 ZBUS_CHAN_DEFINE(
+	kinematics_update_chan,
+	struct kinematics_update_message,
+	NULL,
+	NULL,
+	ZBUS_OBSERVERS_EMPTY,                         /* Observers */
+	ZBUS_MSG_INIT(.leg_mask = 0)  /* Initialize to no legs need IK calculation */
+);
+
+ZBUS_CHAN_DEFINE(
 	usb_output_chan,
 	struct usb_output_message,
 	NULL,

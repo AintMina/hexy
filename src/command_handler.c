@@ -44,40 +44,79 @@ int command_handler_process(struct command_message_t *msg) {
 			break;
 		}
 
-		case LEG_1_XYZ: {
-			// TODO: Handle LEG_1_XYZ command
-			// Example: Extract x, y, z coordinates from msg->data
-			LOG_INF("LEG_1_XYZ command received");
+		case LEGS_XYZ: {
+			/* LEGS_XYZ command: Set all 6 leg end-effector positions (X, Y, Z)
+			 * Format: data contains 18 floats (4 bytes each) = 72 bytes total
+			 * Order: [leg0_x, leg0_y, leg0_z, leg1_x, leg1_y, leg1_z, ..., leg5_z]
+			 * Write to robot_data, then publish kinematics update via zbus
+			 */
+			if (msg->length >= (NUM_LEGS * 3 * sizeof(float))) {
+				float positions[NUM_LEGS][3];
+				
+				/* Copy float data from command message */
+				memcpy(positions, msg->data, NUM_LEGS * 3 * sizeof(float));
+				
+				/* Write to robot_data */
+				int ret = robot_data_set_all_leg_positions(positions);
+				if (ret != 0) {
+					LOG_ERR("Failed to set all leg positions: %d", ret);
+					return ret;
+				}
+				
+				/* Publish kinematics update notification for all legs */
+				struct kinematics_update_message kinematics_msg = {
+					.leg_mask = (1U << NUM_LEGS) - 1  /* All 6 legs */
+				};
+				zbus_chan_pub(&kinematics_update_chan, &kinematics_msg, K_NO_WAIT);
+				
+				LOG_DBG("LEGS_XYZ command received: %d leg positions", NUM_LEGS);
+			} else {
+				LOG_WRN("LEGS_XYZ command received with insufficient data (need %d bytes, got %d)",
+					NUM_LEGS * 3 * sizeof(float), msg->length);
+				return -EINVAL;
+			}
 			break;
 		}
 
-		case LEG_2_XYZ: {
-			// TODO: Handle LEG_2_XYZ command
-			LOG_INF("LEG_2_XYZ command received");
-			break;
-		}
-
-		case LEG_3_XYZ: {
-			// TODO: Handle LEG_3_XYZ command
-			LOG_INF("LEG_3_XYZ command received");
-			break;
-		}
-
-		case LEG_4_XYZ: {
-			// TODO: Handle LEG_4_XYZ command
-			LOG_INF("LEG_4_XYZ command received");
-			break;
-		}
-
-		case LEG_5_XYZ: {
-			// TODO: Handle LEG_5_XYZ command
-			LOG_INF("LEG_5_XYZ command received");
-			break;
-		}
-
+		case LEG_1_XYZ:
+		case LEG_2_XYZ:
+		case LEG_3_XYZ:
+		case LEG_4_XYZ:
+		case LEG_5_XYZ:
 		case LEG_6_XYZ: {
-			// TODO: Handle LEG_6_XYZ command
-			LOG_INF("LEG_6_XYZ command received");
+			/* LEG_X_XYZ command: Set leg end-effector position (X, Y, Z)
+			 * Format: data contains 3 floats (4 bytes each) = 12 bytes total
+			 * Leg numbers: 1-6 (convert to 0-5 for internal use)
+			 * Write to robot_data, then publish kinematics update via zbus
+			 */
+			uint8_t leg_num = msg->command - LEG_1_XYZ;  /* 0-5 */
+			
+			if (msg->length >= (3 * sizeof(float))) {
+				float position[3];
+				
+				/* Copy float data from command message */
+				memcpy(position, msg->data, 3 * sizeof(float));
+				
+				/* Write to robot_data */
+				int ret = robot_data_set_leg_position(leg_num, position);
+				if (ret != 0) {
+					LOG_ERR("Failed to set leg %d position: %d", leg_num + 1, ret);
+					return ret;
+				}
+				
+				/* Publish kinematics update notification for this leg */
+				struct kinematics_update_message kinematics_msg = {
+					.leg_mask = (1U << leg_num)
+				};
+				zbus_chan_pub(&kinematics_update_chan, &kinematics_msg, K_NO_WAIT);
+				
+				LOG_DBG("LEG_%d_XYZ command received: [%.3f, %.3f, %.3f]", 
+					leg_num + 1, position[0], position[1], position[2]);
+			} else {
+				LOG_WRN("LEG_%d_XYZ command received with insufficient data (need %d bytes, got %d)",
+					leg_num + 1, 3 * sizeof(float), msg->length);
+				return -EINVAL;
+			}
 			break;
 		}
 

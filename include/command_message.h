@@ -31,6 +31,7 @@
 
 enum commands_e {
     COMMAND_ERROR,
+    LEGS_XYZ,
     LEG_1_XYZ,
     LEG_2_XYZ,
     LEG_3_XYZ,
