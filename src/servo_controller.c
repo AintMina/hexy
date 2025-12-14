@@ -2,6 +2,7 @@
 #include "zbus_message.h"
 #include "device_settings.h"
 #include "robot_data.h"
+#include "leg_config.h"
 
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
@@ -417,9 +418,25 @@ int servo_set_angle(uint8_t channel, float angle_rad) {
 		return -EINVAL;
 	}
 
-	uint32_t pulse_us = servo_angle_to_pulse_us(angle_rad);
+	/* Get servo offset */
+	float offset_rad = 0.0f;
+	int ret = robot_data_get_servo_offset(channel, &offset_rad);
+	if (ret != 0) {
+		LOG_ERR("Failed to get servo offset for channel %d: %d", channel, ret);
+		/* Continue with offset = 0 if we can't get it */
+	}
+
+	/* Calculate effective angle: angle + offset */
+	float effective_angle_rad = angle_rad + offset_rad;
+
+	/* Apply inversion if this servo is inverted (only invert the angle, not the offset) */
+	if (leg_config_is_servo_inverted(channel)) {
+		effective_angle_rad = -angle_rad + offset_rad;
+	}
+
+	uint32_t pulse_us = servo_angle_to_pulse_us(effective_angle_rad);
 	
-	int ret = pwm_set_pulse_dt(&servo_pwm_specs[channel], PWM_USEC(pulse_us));
+	ret = pwm_set_pulse_dt(&servo_pwm_specs[channel], PWM_USEC(pulse_us));
 	if (ret != 0) {
 		LOG_ERR("Failed to set PWM pulse for servo %d: %d", channel + 1, ret);
 		return ret;
