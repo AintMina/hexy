@@ -35,6 +35,7 @@ LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 #include "adc_thread.h"
 #include "imu_thread.h"
 #include "servo_controller.h"
+#include "kinematics_thread.h"
 #include "zbus_message.h"
 #include "device_settings.h"
 #include "robot_data.h"
@@ -103,6 +104,22 @@ int main(void) {
 		/* Continue anyway - servo controller is not critical */
 	} else {
 		LOG_INF("Servo controller module initialized");
+	}
+
+	/* Initialize kinematics thread module */
+	ret = kinematics_thread_init();
+	if (ret != 0) {
+		LOG_ERR("Failed to initialize kinematics thread: %d", ret);
+		/* Continue anyway - kinematics thread is not critical */
+	} else {
+		LOG_INF("Kinematics thread module initialized");
+		/* Enable kinematics thread so it's ready to process updates */
+		ret = kinematics_thread_enable();
+		if (ret != 0) {
+			LOG_ERR("Failed to enable kinematics thread: %d", ret);
+		} else {
+			LOG_INF("Kinematics thread enabled");
+		}
 	}
 
 	/* Initialize DMA logger module */

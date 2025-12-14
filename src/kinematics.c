@@ -35,11 +35,16 @@ int kinematics_calculate_tibia_angle(uint8_t leg_num, float *angle) {
 		return -EINVAL;
 	}
 
+	/* Calculate position relative to leg base (coxa joint) */
+	float rel_x = leg_position[0] - (float)leg_config->x;
+	float rel_y = leg_position[1] - (float)leg_config->y;
+	float rel_z = leg_position[2] - (float)leg_config->z;
+
 	/* Calculate new_x: distance from coxa joint to end-effector in XY plane */
-	float new_x = sqrtf(powf(leg_position[0], 2.0f) + powf(leg_position[1], 2.0f));
+	float new_x = sqrtf(rel_x * rel_x + rel_y * rel_y);
 	new_x -= (float)leg_config->coxa_length;
 
-	float new_z = leg_position[2];
+	float new_z = rel_z;
 
 	/* Law of cosines: c^2 = a^2 + b^2 - 2ab*cos(C) */
 	/* Rearranged: cos(C) = (a^2 + b^2 - c^2) / (2ab) */
@@ -64,7 +69,8 @@ int kinematics_calculate_tibia_angle(uint8_t leg_num, float *angle) {
 	}
 
 	float result = acosf(division);
-	*angle = result;
+	/* Invert tibia angle (joint rotates in opposite direction) */
+	*angle = -result;
 
 	return 0;
 }
@@ -95,11 +101,16 @@ int kinematics_calculate_femur_angle(uint8_t leg_num, float tibia_angle, float *
 		return -EINVAL;
 	}
 
+	/* Calculate position relative to leg base (coxa joint) */
+	float rel_x = leg_position[0] - (float)leg_config->x;
+	float rel_y = leg_position[1] - (float)leg_config->y;
+	float rel_z = leg_position[2] - (float)leg_config->z;
+
 	/* Calculate new_x: distance from coxa joint to end-effector in XY plane */
-	float new_x = sqrtf(powf(leg_position[0], 2.0f) + powf(leg_position[1], 2.0f));
+	float new_x = sqrtf(rel_x * rel_x + rel_y * rel_y);
 	new_x -= (float)leg_config->coxa_length;
 
-	float new_z = leg_position[2];
+	float new_z = rel_z;
 
 	/* Calculate intermediate values */
 	float first_part = (float)leg_config->tibia_length * sinf(tibia_angle);
@@ -115,6 +126,7 @@ int kinematics_calculate_femur_angle(uint8_t leg_num, float tibia_angle, float *
 	float A = atan2f(new_z, new_x);
 
 	float result = A - B;
+	/* Invert femur angle (joint rotates in opposite direction) */
 	*angle = result;
 
 	return 0;
@@ -139,8 +151,19 @@ int kinematics_calculate_coxa_angle(uint8_t leg_num, float *angle) {
 		return ret;
 	}
 
-	/* Calculate coxa angle using atan2 */
-	float result = atan2f(leg_position[1], leg_position[0]);
+	/* Get leg configuration */
+	const struct leg_config_t *leg_config = leg_config_get(leg_num);
+	if (leg_config == NULL) {
+		LOG_ERR("Failed to get leg config for leg %d", leg_num);
+		return -EINVAL;
+	}
+
+	/* Calculate position relative to leg base (coxa joint) */
+	float rel_x = leg_position[0] - (float)leg_config->x;
+	float rel_y = leg_position[1] - (float)leg_config->y;
+
+	/* Calculate coxa angle using atan2 (relative to leg base) */
+	float result = atan2f(rel_y, rel_x);
 	*angle = result;
 
 	return 0;

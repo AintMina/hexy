@@ -581,6 +581,36 @@ int command_handler_process(struct command_message_t *msg) {
 			break;
 		}
 
+		case GET_SERVO_ANGLES: {
+			/* GET_SERVO_ANGLES command: Read all servo angles from robot_data
+			 * Format: No input data required
+			 * Response: 18 floats (4 bytes each) = 72 bytes total
+			 * Order: [angle_0, angle_1, ..., angle_17] in radians
+			 */
+			float angles[NUM_SERVO_CHANNELS];
+			int ret;
+
+			/* Get all servo angles from robot_data */
+			ret = robot_data_get_all_servo_angles(angles);
+			if (ret != 0) {
+				LOG_ERR("Failed to get servo angles: %d", ret);
+				return ret;
+			}
+
+			/* Send response via zbus */
+			struct usb_output_message usb_output_msg;
+			uint8_t response_data[NUM_SERVO_CHANNELS * sizeof(float)]; /* 18 * 4 = 72 bytes */
+			
+			/* Copy angles to response data */
+			memcpy(response_data, angles, sizeof(angles));
+			
+			command_create_message(&usb_output_msg.cmd_msg, sizeof(response_data), GET_SERVO_ANGLES, response_data);
+			zbus_chan_pub(&usb_output_chan, &usb_output_msg, K_NO_WAIT);
+			
+			LOG_INF("GET_SERVO_ANGLES: Retrieved all %d servo angles", NUM_SERVO_CHANNELS);
+			break;
+		}
+
 		case SAVE_SERVO_SETTINGS: {
 			/* Save servo offsets to flash */
 			int ret = device_settings_save();
@@ -1201,6 +1231,36 @@ int command_handler_process(struct command_message_t *msg) {
 				LOG_WRN("SET_IMU_CONFIG command received with insufficient data (need 8 bytes, got %d)", msg->length);
 				return -EINVAL;
 			}
+			break;
+		}
+
+		case GET_ADC_VALUES: {
+			/* GET_ADC_VALUES command: Read ADC values from robot_data
+			 * Format: No input data required
+			 * Response: 18 floats (4 bytes each) = 72 bytes total
+			 * Order: [adc_0, adc_1, ..., adc_17] in radians
+			 */
+			struct robot_log_data_t log_data;
+			int ret;
+
+			/* Get ADC log data from robot_data */
+			ret = robot_data_get_adc_log_data(&log_data);
+			if (ret != 0) {
+				LOG_ERR("Failed to get ADC log data: %d", ret);
+				return ret;
+			}
+
+			/* Send response via zbus */
+			struct usb_output_message usb_output_msg;
+			uint8_t response_data[NUM_ADC_CHANNELS * sizeof(float)]; /* 18 * 4 = 72 bytes */
+			
+			/* Copy ADC values to response data */
+			memcpy(response_data, log_data.adc_values, sizeof(log_data.adc_values));
+			
+			command_create_message(&usb_output_msg.cmd_msg, sizeof(response_data), GET_ADC_VALUES, response_data);
+			zbus_chan_pub(&usb_output_chan, &usb_output_msg, K_NO_WAIT);
+			
+			LOG_INF("GET_ADC_VALUES: Retrieved all %d ADC values", NUM_ADC_CHANNELS);
 			break;
 		}
 

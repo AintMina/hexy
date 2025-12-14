@@ -10,8 +10,8 @@
 LOG_MODULE_REGISTER(leg_config, LOG_LEVEL_INF);
 
 static const float X_1 = 74.0f;
-/* Y_1 = round((abs(X_1 / tan(2*π/3))) * 100) / 100 = 42.72 */
-static const float Y_1 = 42.72f;
+/* Y_1 = round((abs(X_1 / tan(π/6))) * 100) / 100 = 128.17 */
+static const float Y_1 = 128.17f;
 static const float X_2 = 115.0f;
 
 static const uint16_t COXA_LENGTH = 65;
