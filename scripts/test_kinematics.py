@@ -815,7 +815,14 @@ def animate_leg(leg_num, square_points, ser, delay=2.0, verbose=False, save_path
                  color='#ffffff', fontsize=14, fontweight='bold', pad=20)
     
     # Customize grid and spines
-    ax.grid(True, color='#333333', linestyle='--', linewidth=0.5, alpha=0.5)
+    ax.grid(True, color='#666666', linestyle='--', linewidth=0.5, alpha=0.25)
+    # Set grid color for each axis in 3D plot
+    ax.xaxis._axinfo['grid']['color'] = '#666666'
+    ax.xaxis._axinfo['grid']['alpha'] = 0.25
+    ax.yaxis._axinfo['grid']['color'] = '#666666'
+    ax.yaxis._axinfo['grid']['alpha'] = 0.25
+    ax.zaxis._axinfo['grid']['color'] = '#666666'
+    ax.zaxis._axinfo['grid']['alpha'] = 0.25
     ax.xaxis.pane.fill = False
     ax.yaxis.pane.fill = False
     ax.zaxis.pane.fill = False
@@ -835,7 +842,7 @@ def animate_leg(leg_num, square_points, ser, delay=2.0, verbose=False, save_path
     
     # Draw base positions as markers
     ax.scatter(base_array[:, 0], base_array[:, 1], base_array[:, 2], 
-               color='#ff00ff', s=100, marker='o', alpha=0.8, label='Leg Bases', edgecolors='#ffffff', linewidths=1.5)
+               color='#666666', s=80, marker='o', alpha=0.6, label='Leg Bases', edgecolors='none')
     
     # Connect base positions with lines to show robot body structure
     # Connect in order: 0->1->2->3->4->5->0 (hexagon pattern)
@@ -846,13 +853,13 @@ def animate_leg(leg_num, square_points, ser, delay=2.0, verbose=False, save_path
         ax.plot([base_array[idx1, 0], base_array[idx2, 0]], 
                 [base_array[idx1, 1], base_array[idx2, 1]], 
                 [base_array[idx1, 2], base_array[idx2, 2]],
-                color='#888888', linewidth=2.0, alpha=0.6, linestyle='-', label='Robot Base' if i == 0 else '')
+                color='#888888', linewidth=2.0, alpha=0.6, linestyle='-')
     
     # Highlight the current leg's base position
     current_base = np.array([config[0], config[1], config[2]])
     ax.scatter([current_base[0]], [current_base[1]], [current_base[2]], 
-               color='#ffff00', s=150, marker='*', alpha=1.0, label='Current Leg Base', 
-               edgecolors='#ffffff', linewidths=2.0)
+               color='#888888', s=90, marker='o', alpha=0.7, label='Current Leg Base', 
+               edgecolors='none')
     
     # Draw square path (persistent)
     square_array = np.array(square_points)
@@ -943,22 +950,22 @@ def animate_leg(leg_num, square_points, ser, delay=2.0, verbose=False, save_path
                 color='#8888ff', linewidth=2.0, alpha=0.6, linestyle=':', label='Ghost Path')
     
     # Initialize plot objects for animation (reused, not recreated each frame)
-    leg_line1, = ax.plot([], [], [], color='#00aaff', linewidth=3.5, alpha=0.9, label='Coxa')
-    leg_line2, = ax.plot([], [], [], color='#ffaa00', linewidth=3.5, alpha=0.9, label='Femur')
-    leg_line3, = ax.plot([], [], [], color='#ff00aa', linewidth=3.5, alpha=0.9, label='Tibia')
+    leg_line1, = ax.plot([], [], [], color='#00aaff', linewidth=3.5, alpha=0.9)
+    leg_line2, = ax.plot([], [], [], color='#ffaa00', linewidth=3.5, alpha=0.9)
+    leg_line3, = ax.plot([], [], [], color='#ff00aa', linewidth=3.5, alpha=0.9)
     
     # Initialize ghost leg plot objects (semi-transparent)
-    ghost_leg_line1, = ax.plot([], [], [], color='#8888ff', linewidth=2.5, alpha=0.4, linestyle='--', label='Ghost Coxa')
-    ghost_leg_line2, = ax.plot([], [], [], color='#8888ff', linewidth=2.5, alpha=0.4, linestyle='--', label='Ghost Femur')
-    ghost_leg_line3, = ax.plot([], [], [], color='#8888ff', linewidth=2.5, alpha=0.4, linestyle='--', label='Ghost Tibia')
+    ghost_leg_line1, = ax.plot([], [], [], color='#8888ff', linewidth=6.0, alpha=0.4, linestyle='--')
+    ghost_leg_line2, = ax.plot([], [], [], color='#8888ff', linewidth=6.0, alpha=0.4, linestyle='--')
+    ghost_leg_line3, = ax.plot([], [], [], color='#8888ff', linewidth=6.0, alpha=0.4, linestyle='--')
     
     # Initialize joint markers (empty initially)
-    femur_scatter = ax.scatter([], [], [], color='#00ffff', s=100, marker='o', 
-                               edgecolors='#ffffff', linewidths=2.0, zorder=10)
-    tibia_scatter = ax.scatter([], [], [], color='#00ffff', s=100, marker='o',
-                               edgecolors='#ffffff', linewidths=2.0, zorder=10)
-    end_scatter = ax.scatter([], [], [], color='#ffff00', s=150, marker='*', 
-                            edgecolors='#ffffff', linewidths=2.0, zorder=10, label='End-effector')
+    femur_scatter = ax.scatter([], [], [], color='#ffffff', s=60, marker='o', 
+                               edgecolors='none', zorder=10)
+    tibia_scatter = ax.scatter([], [], [], color='#ffffff', s=60, marker='o',
+                               edgecolors='none', zorder=10)
+    end_scatter = ax.scatter([], [], [], color='#ffffff', s=70, marker='o', 
+                            edgecolors='none', zorder=10, label='End-effector')
     
     # Store data for animation function
     animation_data = {
