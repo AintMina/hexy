@@ -664,6 +664,19 @@ def collect_leg_data(leg_num, square_points, ser, delay=2.0, verbose=False):
         
         if verbose:
             print(f"  Angles: coxa={coxa_angle:.3f}, femur={femur_angle:.3f}, tibia={tibia_angle:.3f}")
+            # Debug coxa angle calculation
+            rel_x = target_point[0] - config[0]
+            rel_y = target_point[1] - config[1]
+            atan2_result = np.arctan2(rel_y, rel_x)
+            expected_coxa = atan2_result - config[3]
+            print(f"  Target position: [{target_point[0]:.2f}, {target_point[1]:.2f}, {target_point[2]:.2f}]")
+            print(f"  Leg base: [{config[0]:.2f}, {config[1]:.2f}, {config[2]:.2f}]")
+            print(f"  Relative position: [{rel_x:.2f}, {rel_y:.2f}]")
+            print(f"  atan2(rel_y, rel_x) = {atan2_result:.3f} rad ({np.degrees(atan2_result):.1f}°)")
+            print(f"  Leg rotation offset: {config[3]:.3f} rad ({np.degrees(config[3]):.1f}°)")
+            print(f"  Expected coxa angle: {expected_coxa:.3f} rad ({np.degrees(expected_coxa):.1f}°)")
+            print(f"  Actual coxa angle: {coxa_angle:.3f} rad ({np.degrees(coxa_angle):.1f}°)")
+            print(f"  Difference: {coxa_angle - expected_coxa:.3f} rad ({np.degrees(coxa_angle - expected_coxa):.1f}°)")
         
         # Calculate forward kinematics
         end_effector_pos, joint_positions = forward_kinematics(leg_num, coxa_angle, femur_angle, tibia_angle)
@@ -769,7 +782,7 @@ def move_to_starting_position(leg_num, starting_point, ser, delay=3.0, verbose=F
     
     return True
 
-def animate_leg(leg_num, square_points, ser, delay=2.0, verbose=False, save_path=None, playback_speed=0.1):
+def animate_leg(leg_num, square_points, ser, delay=2.0, verbose=False, save_path=None, playback_speed=0.1, gif_path=None):
     """
     Animate leg movement through square path
     
@@ -781,6 +794,7 @@ def animate_leg(leg_num, square_points, ser, delay=2.0, verbose=False, save_path
         verbose: Show detailed info
         save_path: Optional path to save frames
         playback_speed: Delay between animation frames in seconds (default: 0.1)
+        gif_path: Optional path to save GIF animation
     """
     config = LEG_CONFIGS[leg_num]
     
@@ -1052,13 +1066,6 @@ def animate_leg(leg_num, square_points, ser, delay=2.0, verbose=False, save_path
         return (leg_line1, leg_line2, leg_line3, ghost_leg_line1, ghost_leg_line2, ghost_leg_line3,
                 femur_scatter, tibia_scatter, end_scatter)
     
-    # Create smooth continuous animation using matplotlib's FuncAnimation
-    interval_ms = int(playback_speed * 1000)  # Convert to milliseconds
-    anim = FuncAnimation(fig, animate_frame, frames=len(all_joint_positions) * 100,  # Loop many times
-                         interval=interval_ms, blit=False, repeat=True, cache_frame_data=False)
-    
-    print("\nAnimation started. Close the window to exit.")
-    
     # Add legend before showing
     ax.legend(loc='upper right', facecolor='#2d2d2d', 
              edgecolor='#555555', labelcolor='#ffffff', framealpha=0.8,
@@ -1066,8 +1073,33 @@ def animate_leg(leg_num, square_points, ser, delay=2.0, verbose=False, save_path
     
     plt.tight_layout()
     
-    # Show the animation (this will block until window is closed)
-    plt.show()
+    # Save GIF if requested
+    if gif_path:
+        print(f"\nSaving GIF animation to: {gif_path}")
+        print("This may take a moment...")
+        try:
+            # Reset frame counter for GIF
+            animation_data['frame_count'] = 0
+            # Create animation for GIF (one loop only for manageable file size)
+            interval_ms = int(playback_speed * 1000)  # Convert to milliseconds
+            anim_gif = FuncAnimation(fig, animate_frame, frames=len(all_joint_positions),
+                                     interval=interval_ms, blit=False, repeat=False, cache_frame_data=False)
+            fps = int(1000 / interval_ms) if interval_ms > 0 else 10
+            anim_gif.save(gif_path, writer='pillow', fps=fps)
+            print(f"GIF saved successfully to: {gif_path}")
+            plt.close()
+        except Exception as e:
+            print(f"Error saving GIF: {e}")
+            print("Make sure pillow is installed: pip install pillow")
+            plt.close()
+    else:
+        # Create smooth continuous animation using matplotlib's FuncAnimation
+        interval_ms = int(playback_speed * 1000)  # Convert to milliseconds
+        anim = FuncAnimation(fig, animate_frame, frames=len(all_joint_positions) * 100,  # Loop many times
+                             interval=interval_ms, blit=False, repeat=True, cache_frame_data=False)
+        print("\nAnimation started. Close the window to exit.")
+        # Show the animation (this will block until window is closed)
+        plt.show()
     
     if save_path:
         final_path = f"{save_path}_final.png"
@@ -1106,6 +1138,8 @@ def main():
                        help='Enable ADC USB logging (true/false/1/0, default: use device default)')
     parser.add_argument('--adc-angle-conversion', type=str, default=None, metavar='BOOL',
                        help='Enable/disable ADC angle conversion (true/false/1/0, default: use device default)')
+    parser.add_argument('--gif', type=str, default=None, metavar='PATH',
+                       help='Save animation as GIF file (e.g., "animation.gif")')
     
     args = parser.parse_args()
     
@@ -1202,7 +1236,7 @@ def main():
             print("Starting kinematics test...\n")
             
             # Animate leg
-            animate_leg(args.leg, square_points, ser, args.delay, args.verbose, args.save, args.playback_speed)
+            animate_leg(args.leg, square_points, ser, args.delay, args.verbose, args.save, args.playback_speed, args.gif)
             
     except serial.SerialException as e:
         print(f"Serial port error: {e}")

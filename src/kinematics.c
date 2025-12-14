@@ -5,6 +5,10 @@
 #include <math.h>
 #include <errno.h>
 
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
 LOG_MODULE_REGISTER(kinematics, LOG_LEVEL_INF);
 
 /* Inverse Kinematics Functions */
@@ -166,6 +170,10 @@ int kinematics_calculate_coxa_angle(uint8_t leg_num, float *angle) {
 	/* Subtract leg rotation offset so coxa angle is relative to leg orientation */
 	float result = atan2f(rel_y, rel_x);
 	*angle = result - leg_config->rotation;
+
+	/* Normalize angle to [-π, π] range to prevent angles outside servo limits */
+	/* Use atan2(sin, cos) trick to normalize any angle */
+	*angle = atan2f(sinf(*angle), cosf(*angle));
 
 	return 0;
 }
