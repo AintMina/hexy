@@ -1,0 +1,26 @@
+[Unit]
+Description=Eclipse Mosquitto MQTT Broker (servo2350 configuration)
+After=network.target
+Documentation=man:mosquitto.conf(5)
+Conflicts=mosquitto.service
+
+[Service]
+Type=notify
+ExecStart=/usr/sbin/mosquitto -c /opt/servo2350/mqtt_layer/mosquitto.conf
+Restart=on-failure
+RestartSec=5
+User=mosquitto
+
+# Security settings
+NoNewPrivileges=true
+PrivateTmp=true
+
+# Create necessary directories (run as root before dropping privileges)
+ExecStartPre=/bin/mkdir -p /var/lib/mosquitto
+ExecStartPre=/bin/mkdir -p /var/log/mosquitto
+ExecStartPre=/bin/chown mosquitto:mosquitto /var/lib/mosquitto
+ExecStartPre=/bin/chown mosquitto:mosquitto /var/log/mosquitto
+
+[Install]
+WantedBy=multi-user.target
+

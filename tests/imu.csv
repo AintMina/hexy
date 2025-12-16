@@ -1,7 +1,0 @@
-accel_pwr_mode,accel_odr,accel_fs,accel_lpf,gyro_pwr_mode,gyro_odr,gyro_fs,gyro_lpf,enable_accel,enable_gyro,duration,port,output
-3,9,0,0,3,9,0,0,1,1,10,/dev/ttyACM0,logs/imu/test_lpf0.csv
-3,9,0,2,3,9,0,2,1,1,10,/dev/ttyACM0,logs/imu/test_lpf2.csv
-3,9,0,4,3,9,0,4,1,1,10,/dev/ttyACM0,logs/imu/test_lpf4.csv
-3,9,0,6,3,9,0,6,1,1,10,/dev/ttyACM0,logs/imu/test_lpf6.csv
-3,9,0,7,3,9,0,7,1,1,10,/dev/ttyACM0,logs/imu/test_lpf7.csv
-

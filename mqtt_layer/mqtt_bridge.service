@@ -1,0 +1,25 @@
+[Unit]
+Description=MQTT Bridge for servo2350 device
+After=network.target mosquitto.service
+Wants=mosquitto.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/servo2350/mqtt_layer
+ExecStart=/opt/servo2350/mqtt_layer/bin/mqtt_bridge /opt/servo2350/mqtt_layer/config/mqtt_config.txt
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+# Security settings
+NoNewPrivileges=true
+PrivateTmp=true
+
+# Allow access to serial port
+SupplementaryGroups=dialout
+
+[Install]
+WantedBy=multi-user.target
+

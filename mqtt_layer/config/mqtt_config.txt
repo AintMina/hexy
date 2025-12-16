@@ -1,0 +1,12 @@
+# MQTT Bridge Configuration File
+# Format: key=value
+
+# MQTT Broker Settings
+broker_host=localhost
+broker_port=1883
+client_id=servo2350_bridge
+
+# Serial Port Settings
+serial_port=/dev/ttyACM0
+baud_rate=115200
+
